@@ -2,7 +2,7 @@
 // ---------- رنک‌های پایه باف ----------
 export const BUFF_RANKS = Object.freeze({
   simple: Object.freeze({ id: "simple", name: "ساده", baseValue: 5, free: true }),
-  super: Object.freeze({ id: "super", name: "سوپر", baseValue: 15 }),
+  super: Object.freeze({ id: "super", name: "سوپر", baseValue: 10 }),
   reinforced: Object.freeze({ id: "reinforced", name: "تقویت‌شده", baseValue: 15 }),
   special: Object.freeze({ id: "special", name: "ویژه", baseValue: 25 })
 });

@@ -37,7 +37,8 @@ test('rank tables expose the canonical values without changing their shape', () 
 
 test('buff NP cost is free for simple rank and rounds half value down to five', () => {
   assert.equal(buffNpCost(5, 'simple'), 0);
-  assert.equal(buffNpCost(15, 'super'), 5);
+  assert.equal(getBuffRankBaseValue('super'), 10);
+  assert.equal(buffNpCost(10, 'super'), 5);
   assert.equal(buffNpCost(15, 'reinforced'), 5);
   assert.equal(buffNpCost(25, 'special'), 10);
   assert.equal(buffNpCost(29, 'special'), 10);
