@@ -1,4 +1,4 @@
-// Canonical Jujutsu technique records. Combat values match the legacy runtime data.
+// Canonical Jujutsu technique records. Combat values match the canonical rank table.
 // English labels are intentionally omitted until supported by source data.
 export const JUJUTSU_TECHNIQUES = [
   {
@@ -19,6 +19,46 @@ export const JUJUTSU_TECHNIQUES = [
     name: { fa: 'بلک فلش', en: null },
     rank: 'disaster',
     base: 40,
+    kind: 'normal',
+    active: true,
+  },
+  {
+    id: 'tech_jjk_punch_kick',
+    code: 'PUNCH_KICK',
+    key: 'punch_kick',
+    name: { fa: 'مشت و لگد', en: null },
+    rank: 'pain',
+    base: 5,
+    kind: 'normal',
+    active: true,
+  },
+  {
+    id: 'tech_jjk_yaga_reinforced_punch',
+    code: 'YAGA_REINFORCED_PUNCH',
+    key: 'yaga_reinforced_punch',
+    name: { fa: 'مشت تقویت‌شده', en: null },
+    rank: 'wound',
+    base: 20,
+    kind: 'normal',
+    active: true,
+  },
+  {
+    id: 'tech_jjk_yaga_doll_rush',
+    code: 'YAGA_DOLL_RUSH',
+    key: 'yaga_doll_rush',
+    name: { fa: 'یورش عروسک‌ها', en: null },
+    rank: 'blood',
+    base: 25,
+    kind: 'aoe',
+    active: true,
+  },
+  {
+    id: 'tech_jjk_shoko_blade',
+    code: 'SHOKO_BLADE',
+    key: 'shoko_blade',
+    name: { fa: 'برش تیغه', en: null },
+    rank: 'blood',
+    base: 25,
     kind: 'normal',
     active: true,
   },

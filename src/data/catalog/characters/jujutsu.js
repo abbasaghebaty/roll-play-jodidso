@@ -20,6 +20,31 @@ export const JUJUTSU_CHARACTERS = [
     active: true,
   },
   {
+    id: 'char_jjk_yaga',
+    code: 'YAGA',
+    key: 'yaga',
+    name: { fa: 'ماسامیچی یاگا', en: null },
+    stats: { hp: 195, np: 190 },
+    techniqueIds: [
+      'tech_jjk_punch_kick',
+      'tech_jjk_yaga_reinforced_punch',
+      'tech_jjk_yaga_doll_rush',
+    ],
+    active: true,
+  },
+  {
+    id: 'char_jjk_shoko',
+    code: 'SHOKO',
+    key: 'shoko',
+    name: { fa: 'شوکو ایری', en: null },
+    stats: { hp: 185, np: 190 },
+    techniqueIds: [
+      'tech_jjk_punch_kick',
+      'tech_jjk_shoko_blade',
+    ],
+    active: true,
+  },
+  {
     id: 'char_jjk_dummy',
     code: 'DUMMY',
     key: 'dummy',
