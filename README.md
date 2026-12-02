@@ -17,6 +17,7 @@
 ├── docs/
 │   ├── ABILITY-CONTRACT.md          # قرارداد مشترک Ability و سازگاری قدیمی
 │   ├── TARGET-RESOLVER.md           # قرارداد و API تعیین/اعتبارسنجی اهداف Ability
+│   ├── ABILITY-PLANNING.md           # قرارداد Pipeline محاسبه Effect و Cost
 │   ├── character-selection.md
 │   └── jujutsu/
 │       ├── README.md
@@ -28,6 +29,7 @@
 │   ├── targeting.test.mjs           # تعیین و اعتبارسنجی هدف Ability
 │   ├── planning.test.mjs             # Effect/Cost planning و Pipeline یکپارچه
 │   ├── rules.test.mjs
+│   ├── character-power-catalog.test.mjs # یکپارچگی Catalog شخصیت‌ها و قدرت‌ها
 │   ├── atomic-combat.test.mjs
 │   ├── catalog-search.test.mjs
 │   ├── private-selection.test.mjs
