@@ -437,3 +437,23 @@ test('healing planning is deterministic and does not mutate Ability, Actor, or C
   assert.equal(context.players[1].hp, 120);
   assert.equal(context.players[0].np, 80);
 });
+
+
+test('live catalog attack and defense Abilities produce complete plans from D1-shaped snapshots', () => {
+  const attack = planAbility({
+    ability: getAbilityByKey('blackflash'), actor,
+    context: damageContext(6), selectedTargetIds: [2],
+  });
+  assert.equal(attack.status, 'planned');
+  assert.equal(attack.effects[0].type, 'damage');
+  assert.equal(attack.costs[0].resource, 'np');
+  assert.deepEqual(attack.targets.map((target) => target.id), [2]);
+
+  const defensePlan = planAbility({
+    ability: getAbilityByKey('dodge'), actor,
+    context: { ...baseContext, calculation: { defenseRoll: 4 } },
+  });
+  assert.equal(defensePlan.status, 'planned');
+  assert.equal(defensePlan.effects[0].type, 'defense');
+  assert.equal(defensePlan.effects[0].value, 20);
+});
