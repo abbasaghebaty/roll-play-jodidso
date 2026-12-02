@@ -50,16 +50,30 @@ test('unified registry resolves stable IDs, codes, keys and character ownership'
     .filter((item) => item.category === 'attack').map((item) => item.key), ['punch', 'blackflash']);
   assert.deepEqual(getAbilitiesByCharacter('yuji')
     .filter((item) => item.category === 'attack').map((item) => item.key), ['punch', 'blackflash']);
+  assert.deepEqual(getAbilitiesByCharacter('yaga')
+    .filter((item) => item.category === 'attack').map((item) => item.key),
+  ['punch_kick', 'yaga_reinforced_punch', 'yaga_doll_rush']);
+  assert.deepEqual(getAbilitiesByCharacter('shoko')
+    .filter((item) => item.category === 'attack').map((item) => item.key),
+  ['punch_kick', 'shoko_blade']);
   assert.ok(getAbilitiesByCharacter('char_jjk_yuji').some((item) => item.key === 'dodge'));
   assert.equal(listAbilities({ category: 'attack' }).length,
     TECHNIQUE_CATALOG.filter((item) => item.active).length);
 });
 
-test('Ability projection leaves legacy runtime data and character stats unchanged', () => {
-  assert.deepEqual(Object.keys(CHARACTERS).sort(), ['dummy', 'maki', 'yuji']);
+test('Ability projection preserves existing runtime values and includes confirmed character records', () => {
+  assert.deepEqual(Object.keys(CHARACTERS).sort(), ['dummy', 'maki', 'shoko', 'yaga', 'yuji']);
   assert.deepEqual(CHARACTERS.yuji, {
     name: 'یوجی ایتادوری', hp: 205, np: 210, techs: ['punch', 'blackflash'],
   });
+  assert.deepEqual(
+    { name: CHARACTERS.yaga.name, hp: CHARACTERS.yaga.hp, np: CHARACTERS.yaga.np },
+    { name: 'ماسامیچی یاگا', hp: 195, np: 190 },
+  );
+  assert.deepEqual(
+    { name: CHARACTERS.shoko.name, hp: CHARACTERS.shoko.hp, np: CHARACTERS.shoko.np },
+    { name: 'شوکو ایری', hp: 185, np: 190 },
+  );
   assert.deepEqual(TECHNIQUES.punch, {
     name: 'مشت', rank: 'scratch', base: 10, kind: 'normal', free: true,
   });

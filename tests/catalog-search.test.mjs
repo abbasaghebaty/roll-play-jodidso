@@ -15,7 +15,7 @@ import {
 } from '../src/data/registry/index.js';
 import { assertValidCatalog, inspectCatalog, validateCatalog } from '../src/data/validation/index.js';
 
-test('catalog is valid and keeps the current runtime data values', () => {
+test('catalog is valid and keeps current runtime values plus confirmed new characters', () => {
   assert.deepEqual(validateCatalog(), []);
   assert.equal(assertValidCatalog(), true);
   assert.deepEqual(
@@ -23,11 +23,14 @@ test('catalog is valid and keeps the current runtime data values', () => {
     {
       maki: [200, 0, ['punch']],
       yuji: [205, 210, ['punch', 'blackflash']],
+      yaga: [195, 190, ['punch_kick', 'yaga_reinforced_punch', 'yaga_doll_rush']],
+      shoko: [185, 190, ['punch_kick', 'shoko_blade']],
       dummy: [500, 500, ['punch', 'blackflash', 'test_aoe', 'test_undef']],
     },
   );
   assert.equal(TECHNIQUES.blackflash.base, 40);
   assert.equal(TECHNIQUES.test_aoe.kind, 'aoe');
+  assert.equal(TECHNIQUES.yaga_doll_rush.kind, 'aoe');
   assert.equal(DEFENSES.dodge.perDie, 5);
 });
 
@@ -36,12 +39,20 @@ test('missing English source names are reported as warnings, not invented values
   assert.ok(warnings.some((item) => item.includes('characters[0]') && item.includes('English full name')));
   assert.equal(JUJUTSU_CHARACTERS[0].name.en, null);
   assert.equal(JUJUTSU_CHARACTERS[1].name.en, null);
+  assert.equal(JUJUTSU_CHARACTERS.find((item) => item.key === 'yaga').name.en, null);
+  assert.equal(JUJUTSU_CHARACTERS.find((item) => item.key === 'shoko').name.en, null);
 });
 
 test('catalog registry resolves stable ids and developer-assigned codes', () => {
   assert.equal(getCharacterById('char_jjk_yuji').key, 'yuji');
   assert.equal(getCharacterByCode('YUJI').id, 'char_jjk_yuji');
   assert.deepEqual(getTechniquesByCharacter('char_jjk_yuji').map((item) => item.key), ['punch', 'blackflash']);
+  assert.equal(getCharacterByCode('YAGA').key, 'yaga');
+  assert.equal(getCharacterByCode('SHOKO').key, 'shoko');
+  assert.deepEqual(getTechniquesByCharacter('yaga').map((item) => item.key),
+    ['punch_kick', 'yaga_reinforced_punch', 'yaga_doll_rush']);
+  assert.deepEqual(getTechniquesByCharacter('shoko').map((item) => item.key),
+    ['punch_kick', 'shoko_blade']);
 });
 
 test('normalization handles Persian Arabic letters, ZWNJ, spacing and case', () => {
