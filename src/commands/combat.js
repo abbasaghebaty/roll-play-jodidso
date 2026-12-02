@@ -3,7 +3,9 @@ import { all, first, run } from '../db.js';
 import { CHARACTERS } from '../data/characters.js';
 import { TECHNIQUES } from '../data/techniques.js';
 import { DEFENSES } from '../data/defenses.js';
-import { rollAttack, techDamage, techSelfDamage, techNpCost, d10, defenseValue } from '../game/rules.js';
+import { rollAttack, techSelfDamage, d10 } from '../game/rules.js';
+import { getAbilityByKey } from '../data/registry/abilities.js';
+import { planAbility } from '../game/planning/ability.js';
 import { getGame, getPlayer, alivePlayers, checkWin, advanceTurn, applyDamage, resolvePendingDefense, clearUnavailablePendingDefenses, clearPendingDefenseForTarget, commitAttack, commitSelfDamage } from '../game/engine.js';
 import { say, sayFlow, isMaster, resolveId, own } from '../util.js';
 import { mention, esc } from '../telegram.js';
@@ -126,8 +128,30 @@ export async function attack(ctx) {
     const death = dead ? ' ☠️ خودزنی باعث حذف تو شد.' : '';
     return sayThenRefresh(ctx, `${head}\n💥 ${roll.label}؛ حمله شکست خورد و ${selfDmg} دمیج به خودت وارد کردی. ❤️ جان: ${res.player.hp}${death}${tail}`);
   }
-  const dmg = techDamage(tech, roll.result);
-  const cost = techNpCost(tech, dmg);
+  // The shared Ability planner is now the source of live attack calculations.
+  // Existing atomic engine operations remain responsible for all D1 mutations.
+  const ability = getAbilityByKey(key);
+  const playerSnapshots = await all(env.DB, 'SELECT * FROM players WHERE chat_id=?', chat);
+  const plan = planAbility({
+    ability,
+    actor: { user_id: uid },
+    context: { players: playerSnapshots, game: { status: game.status }, calculation: { finalRoll: roll.result } },
+    selectedTargetIds: tech.kind === 'aoe' ? undefined : targets.map((target) => target.user_id),
+  });
+  if (plan.status !== 'planned') {
+    await logEvent(env, { chat, user: uid, kind: 'event', text: 'ability-plan-rejected',
+      data: { ability: key, errors: plan.errors } });
+    return say(ctx, 'برنامه اجرای این قابلیت معتبر نیست؛ عملیات انجام نشد.');
+  }
+  const plannedTargetIds = new Set(plan.targets.map((target) => target.id));
+  if (plannedTargetIds.size !== targets.length || targets.some((target) => !plannedTargetIds.has(target.user_id))) {
+    return say(ctx, 'اهداف قابلیت تغییر کرده‌اند؛ دوباره هدف را انتخاب کن.');
+  }
+  const dmg = plan.effects.find((effect) => effect.type === 'damage')?.amount;
+  const cost = plan.costs.reduce((sum, item) => sum + item.amount, 0);
+  if (!Number.isFinite(dmg) || dmg <= 0 || !Number.isFinite(cost) || cost < 0) {
+    return say(ctx, 'محاسبات قابلیت معتبر نیست؛ عملیات انجام نشد.');
+  }
   if (me.np < cost) {
     await logEvent(env, { chat, user: uid, kind: 'event', text: 'attack-no-np', data: { tech: key, roll, dmg, cost, np: me.np } });
     return sayThenRefresh(ctx, `${head}\n💥 دمیج ${dmg}، هزینه ${cost} NP ولی فقط ${me.np} داری. تکنیک شکست خورد و نوبت پرید.${await passTurn(ctx)}`);
@@ -162,13 +186,28 @@ export async function attack(ctx) {
 export async function defend(ctx) {
   const key = (ctx.args[0] || '').toLowerCase();
   const def = own(DEFENSES, key);
-  if (!def) return say(ctx, 'دفاع نامعتبر. لیست: /defenses');
+  const ability = getAbilityByKey(key);
+  if (!def || !ability) return say(ctx, 'دفاع نامعتبر. لیست: /defenses');
   const me = await getPlayer(ctx.env, ctx.chat, ctx.uid);
   if (!me || !me.alive) return say(ctx, 'بازیکن در بازی نیست.');
   const pending = await all(ctx.env.DB, 'SELECT id FROM pending WHERE chat_id=? AND target_id=?', ctx.chat, me.user_id);
   if (!pending.length) return say(ctx, 'حمله‌ای منتظر دفاع تو نیست.');
+  const game = await getGame(ctx.env, ctx.chat);
+  if (!game || game.status !== 'active') return say(ctx, 'بازی فعال نیست.');
   await clearResults(ctx.env, ctx.chat);
   const roll = d10();
-  const value = defenseValue(def, roll);
+  const playerSnapshots = await all(ctx.env.DB, 'SELECT * FROM players WHERE chat_id=?', ctx.chat);
+  const plan = planAbility({
+    ability,
+    actor: { user_id: ctx.uid },
+    context: { players: playerSnapshots, game: { status: game.status }, calculation: { defenseRoll: roll } },
+  });
+  if (plan.status !== 'planned') {
+    await logEvent(ctx.env, { chat: ctx.chat, user: ctx.uid, kind: 'event', text: 'ability-plan-rejected',
+      data: { ability: key, errors: plan.errors } });
+    return say(ctx, 'برنامه اجرای این دفاع معتبر نیست؛ عملیات انجام نشد.');
+  }
+  const value = plan.effects.find((effect) => effect.type === 'defense')?.value;
+  if (!Number.isFinite(value) || value < 0) return say(ctx, 'محاسبه دفاع معتبر نیست؛ عملیات انجام نشد.');
   await resolveHits(ctx, me, value, `🛡 ${esc(def.name)} (تاس ${roll})`);
 }

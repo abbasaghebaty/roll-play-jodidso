@@ -43,6 +43,9 @@ test('buff NP cost is free for simple rank and rounds half value down to five', 
   assert.equal(buffNpCost(25, 'special'), 10);
   assert.equal(buffNpCost(29, 'special'), 10);
   assert.equal(buffNpCost(0, 'special'), 0);
+  assert.throws(() => buffNpCost(10, 'unknown'), RangeError);
+  assert.throws(() => buffNpCost(-1, 'special'), RangeError);
+  assert.throws(() => buffNpCost(Number.NaN, 'special'), RangeError);
 });
 
 test('dice tables remain valid weighted distributions', () => {
