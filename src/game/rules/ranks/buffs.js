@@ -16,7 +16,10 @@ export function getBuffRankBaseValue(rankId) {
 // سطح ساده همیشه رایگان است؛ این تابع فقط هزینه را محاسبه می‌کند و منبعی را تغییر نمی‌دهد.
 export function buffNpCost(buffValue, rankId) {
   const rank = BUFF_RANKS[rankId];
-  if (!rank || !Number.isFinite(Number(buffValue)) || Number(buffValue) < 0) return 0;
+  if (!rank) throw new RangeError('unknown buff rank: ' + String(rankId));
+  if (typeof buffValue !== 'number' || !Number.isFinite(buffValue) || buffValue < 0) {
+    throw new RangeError('buff value must be a finite non-negative number');
+  }
   if (rank.free === true) return 0;
-  return Math.floor((Number(buffValue) / 2) / 5) * 5;
+  return Math.floor((buffValue / 2) / 5) * 5;
 }
