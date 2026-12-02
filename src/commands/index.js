@@ -12,14 +12,20 @@ import { attack, defend, nodefend, handleUnavailableDefenseTarget } from './comb
 
 const ANON_ADMIN_ID = 1087968824; // Telegram's fixed id for anonymous group admins
 
+// Catalog ceilings only need reconciliation when a group gameplay command runs.
+const CATALOG_SYNC_COMMANDS = new Set([
+  'newgame', 'begin', 'endgame', 'team', 'attack', 'defend', 'nodefend',
+  'buff', 'effect', 'status',
+]);
+
 export async function handleUpdate(update, env) {
   if (update.callback_query) {
+    if (String(update.callback_query.data || '').startsWith('cs:')) {
+      return handleSelectionCallback(update.callback_query, env);
+    }
     const callbackChat = update.callback_query.message?.chat;
     if (callbackChat && callbackChat.type !== 'private') {
       await syncPlayerCatalogCaps(env, callbackChat.id);
-    }
-    if (String(update.callback_query.data || '').startsWith('cs:')) {
-      return handleSelectionCallback(update.callback_query, env);
     }
     return handleBattleCallback(update.callback_query, env, { attack, defend, nodefend, isMaster });
   }
@@ -34,9 +40,6 @@ export async function handleUpdate(update, env) {
     return;
   }
 
-  if (m?.chat && m.chat.type !== 'private') {
-    await syncPlayerCatalogCaps(env, m.chat.id);
-  }
 
   // A group member leaving cannot answer any outstanding defense prompt.
   if (m?.left_chat_member?.id && m.chat?.type !== 'private') {
@@ -88,7 +91,11 @@ export async function handleUpdate(update, env) {
   }
 
   const handler = own(HANDLERS, cmd);
-  if (handler) await handler(ctx);
+  if (!handler) return;
+  if (!priv && CATALOG_SYNC_COMMANDS.has(cmd)) {
+    await syncPlayerCatalogCaps(env, m.chat.id);
+  }
+  await handler(ctx);
 }
 
 // Explicit registry: commands stay separate from their implementation modules.
