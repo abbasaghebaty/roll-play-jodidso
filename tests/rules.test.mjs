@@ -11,6 +11,7 @@ import {
   getAttackRankBaseDamage,
   getDefenseRankBaseValue,
   getBuffRankBaseValue,
+  buffNpCost,
   weightedDie,
   d10,
   rollAttack,
@@ -32,6 +33,15 @@ test('rank tables expose the canonical values without changing their shape', () 
   assert.equal(ATTACK_RANKS.pain.baseDamage, 5);
   assert.equal(DEFENSE_RANKS.dodge.baseValue, 5);
   assert.equal(BUFF_RANKS.simple.free, true);
+});
+
+test('buff NP cost is free for simple rank and rounds half value down to five', () => {
+  assert.equal(buffNpCost(5, 'simple'), 0);
+  assert.equal(buffNpCost(15, 'super'), 5);
+  assert.equal(buffNpCost(15, 'reinforced'), 5);
+  assert.equal(buffNpCost(25, 'special'), 10);
+  assert.equal(buffNpCost(29, 'special'), 10);
+  assert.equal(buffNpCost(0, 'special'), 0);
 });
 
 test('dice tables remain valid weighted distributions', () => {

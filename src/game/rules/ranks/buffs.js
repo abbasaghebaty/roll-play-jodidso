@@ -1,7 +1,5 @@
-// Canonical base-value ranks for buffs. Incomplete fields stay intentionally absent.
+// Canonical base-value ranks and NP-cost rules for buffs.
 // ---------- رنک‌های پایه باف ----------
-// این جدول فقط مقدار پایه هر سطح و رایگان‌بودن سطح ساده را نگه می‌دارد.
-// نوع اثر، مدت و هزینه سایر سطوح تا زمان نهایی‌شدن قوانین عمداً تعریف نشده‌اند.
 export const BUFF_RANKS = Object.freeze({
   simple: Object.freeze({ id: "simple", name: "ساده", baseValue: 5, free: true }),
   super: Object.freeze({ id: "super", name: "سوپر", baseValue: 15 }),
@@ -14,3 +12,11 @@ export function getBuffRankBaseValue(rankId) {
   return BUFF_RANKS[rankId]?.baseValue ?? null;
 }
 
+// هزینه باف غیرساده: نصف مقدار باف، گرد به پایین‌ترین مضرب ۵.
+// سطح ساده همیشه رایگان است؛ این تابع فقط هزینه را محاسبه می‌کند و منبعی را تغییر نمی‌دهد.
+export function buffNpCost(buffValue, rankId) {
+  const rank = BUFF_RANKS[rankId];
+  if (!rank || !Number.isFinite(Number(buffValue)) || Number(buffValue) < 0) return 0;
+  if (rank.free === true) return 0;
+  return Math.floor((Number(buffValue) / 2) / 5) * 5;
+}
