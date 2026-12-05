@@ -76,10 +76,10 @@ test('Ability projection preserves existing runtime values and includes confirme
     { name: 'شوکو ایری', hp: 185, np: 190 },
   );
   assert.deepEqual(TECHNIQUES.punch, {
-    name: 'مشت', rank: 'scratch', base: 10, kind: 'normal', targeting: 'single', attackType: 'physical', free: true,
+    name: 'مشت', rank: 'scratch', base: 10, kind: 'normal', runtimeStatus: 'live', targeting: 'single', attackType: 'physical', free: true,
   });
   assert.deepEqual(TECHNIQUES.blackflash, {
-    name: 'بلک فلش', rank: 'disaster', base: 40, kind: 'normal', targeting: 'single', attackType: 'physical',
+    name: 'بلک فلش', rank: 'disaster', base: 40, kind: 'normal', runtimeStatus: 'live', targeting: 'single', attackType: 'physical',
   });
   assert.deepEqual(DEFENSES.dodge, {
     name: 'جاخالی', rank: 'dodge', base: 0, perDie: 5,
