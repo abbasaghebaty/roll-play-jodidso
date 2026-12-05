@@ -21,16 +21,22 @@ test('catalog is valid and keeps current runtime values plus confirmed new chara
   assert.deepEqual(
     Object.fromEntries(Object.entries(CHARACTERS).map(([key, c]) => [key, [c.hp, c.np, c.techs]])),
     {
-      maki: [200, 0, ['punch']],
-      yuji: [205, 210, ['punch', 'blackflash']],
-      yaga: [195, 190, ['punch_kick', 'yaga_reinforced_punch', 'yaga_doll_rush']],
-      shoko: [185, 190, ['punch_kick', 'shoko_blade']],
       dummy: [500, 500, ['punch', 'blackflash', 'test_aoe', 'test_undef']],
+      kusakabe: [190, 195, ['punch_kick', 'kusakabe_katana_cut', 'kusakabe_moon_drawing', 'kusakabe_misty_moon']],
+      maki: [200, 0, ['punch']],
+      mei_mei: [190, 195, ['punch_kick', 'mei_mei_blade_spin', 'mei_mei_axe_cut', 'mei_mei_multi_axe']],
+      nanami: [195, 195, ['punch_kick', 'nanami_cleaver', 'nanami_reinforced_punch']],
+      shoko: [185, 190, ['punch_kick', 'shoko_blade']],
+      ui_ui: [170, 170, ['punch_kick', 'ui_ui_reinforced_punch']],
+      utahime: [185, 185, ['punch_kick', 'utahime_reinforced_punch', 'utahime_purification_dance']],
+      yaga: [195, 190, ['punch_kick', 'yaga_reinforced_punch', 'yaga_doll_rush']],
+      yuji: [205, 210, ['punch', 'blackflash']],
     },
   );
   assert.equal(TECHNIQUES.blackflash.base, 40);
   assert.equal(TECHNIQUES.test_aoe.kind, 'aoe');
-  assert.equal(TECHNIQUES.yaga_doll_rush.kind, 'aoe');
+  assert.equal(TECHNIQUES.yaga_doll_rush.kind, 'normal');
+  assert.equal(TECHNIQUES.yaga_doll_rush.runtimeStatus, 'registered_only');
   assert.equal(DEFENSES.dodge.perDie, 5);
 });
 
@@ -39,8 +45,8 @@ test('missing English source names are reported as warnings, not invented values
   assert.ok(warnings.some((item) => item.includes('characters[0]') && item.includes('English full name')));
   assert.equal(JUJUTSU_CHARACTERS[0].name.en, null);
   assert.equal(JUJUTSU_CHARACTERS[1].name.en, null);
-  assert.equal(JUJUTSU_CHARACTERS.find((item) => item.key === 'yaga').name.en, null);
-  assert.equal(JUJUTSU_CHARACTERS.find((item) => item.key === 'shoko').name.en, null);
+  assert.equal(JUJUTSU_CHARACTERS.find((item) => item.key === 'yaga').name.en, 'Masamichi Yaga');
+  assert.equal(JUJUTSU_CHARACTERS.find((item) => item.key === 'shoko').name.en, 'Shoko Ieiri');
 });
 
 test('catalog registry resolves stable ids and developer-assigned codes', () => {
@@ -116,8 +122,8 @@ test('ambiguous results remain multiple choices and pagination reports remaining
 test('catalog validation detects duplicate identifiers, codes and broken technique references', async () => {
   const { validateCharacters } = await import('../src/data/validation/characters.js');
   const result = validateCharacters([
-    { id: 'same', code: 'SAME', key: 'a', name: { fa: 'الف', en: null }, stats: { hp: 1, np: 1 }, techniqueIds: ['missing'], active: true },
-    { id: 'same', code: 'SAME', key: 'a', name: { fa: 'ب', en: null }, stats: { hp: 1, np: 1 }, techniqueIds: [], active: true },
+    { id: 'same', code: 'SAME', key: 'a', name: { fa: 'الف', en: null }, stats: { hp: 1, np: 1 }, techniqueIds: ['missing'], abilityIds: [], active: true },
+    { id: 'same', code: 'SAME', key: 'a', name: { fa: 'ب', en: null }, stats: { hp: 1, np: 1 }, techniqueIds: [], abilityIds: [], active: true },
   ], new Set());
   assert.ok(result.errors.some((item) => item.includes('duplicate id')));
   assert.ok(result.errors.some((item) => item.includes('duplicate code')));

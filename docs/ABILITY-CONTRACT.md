@@ -6,7 +6,7 @@
 
 ## تصمیم معماری
 
-- Catalogهای Canonical شخصیت، تکنیک و دفاع مستقل باقی می‌مانند؛ هیچ Ability Catalog مرکزی به‌عنوان منبع حقیقت ساخته نشده است.
+- Catalogهای Canonical شخصیت، تکنیک و دفاع مستقل باقی می‌مانند. قابلیت‌های غیراستاندارد که در قالب قدیمی Attack/Defense قابل بیان نیستند، در `src/data/catalog/abilities/` به‌صورت رکورد canonical جدا ثبت می‌شوند.
 - `src/data/adapters/abilities.js` رکوردهای فعلی تکنیک/دفاع را بدون تغییر منبع اصلی به شکل Ability projection تبدیل می‌کند.
 - `src/data/registry/abilities.js` از Catalogهای موجود یک projection خواندنی (نه منبع canonical) می‌سازد و دسترسی یکپارچه بر اساس ID، Code، Key، دسته و شخصیت را فراهم می‌کند.
 - `src/data/abilities/contract.js` ساختار و نتیجه Handler را اعتبارسنجی می‌کند.
@@ -129,3 +129,16 @@ Phase 4 بدون تغییر ساختار پایهٔ Ability، دو descriptor ق
 Target Resolver فعلی Actor را از `all_allies` حذف می‌کند. بنابراین «Actor به‌علاوه همه هم‌تیمی‌های زنده» هنوز با یک targeting mode قابل بیان نیست؛ `self` و `all_allies` را Planner ترکیب نمی‌کند. این قابلیت تا تصمیم مستقل و سازگار درباره Target Resolver خارج از دامنه باقی می‌ماند.
 
 این Phase همچنان فقط Planning است: Healing اعمال نمی‌شود، HP/NP تغییر نمی‌کند و هیچ اتصال Combat، Engine، D1 یا Telegram اضافه نشده است. جزئیات قرارداد، خطاها و محدودیت‌ها در [ABILITY-PLANNING.md](ABILITY-PLANNING.md) آمده است.
+
+
+## Catalog قابلیت‌های غیراستاندارد جوجوتسو
+
+`src/data/catalog/abilities/jujutsu.js` مشخصات قابلیت‌هایی را نگه می‌دارد که نباید به‌زور به تکنیک حمله یا دفاع قدیمی تبدیل شوند؛ از جمله Buff، Summon، Anti-Domain، Special Technique و حمله‌هایی با شرط هدف/دفاع اختصاصی. این رکوردها در Registry یکپارچه‌اند و مالکیتشان از ID شخصیت‌ها کنترل می‌شود.
+
+- `executionStatus: 'live'` فقط برای قابلیت‌هایی است که مسیر فعلی Combat واقعاً اجرا می‌کند.
+- `executionStatus: 'registered_only'` یعنی مشخصات ثبت و قابل ممیزی است، اما اجرای زنده ندارد. `execution.mode: 'multi_stage'` مانع معرفی آن به‌عنوان handler قدیمی می‌شود.
+- هدف‌های `custom` عمداً توسط Target Resolver فعلی unsupported می‌مانند.
+- فرمان حمله، تکنیک‌های دارای `runtimeStatus: 'registered_only'` را قبل از تاس و mutation رد می‌کند.
+- مالکیت، شناسه‌ها و ارجاع‌ها با `validateCatalog()` بررسی می‌شوند.
+
+جزئیات هر هفت شخصیت و مواردی که به‌دلیل نبود Runtime یا قانون کافی اجرا نمی‌شوند در [jujutsu/characters.md](jujutsu/characters.md) آمده است.

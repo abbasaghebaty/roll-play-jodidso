@@ -1,6 +1,7 @@
 import { CHARACTER_CATALOG } from '../catalog/characters/index.js';
 import { TECHNIQUE_CATALOG } from '../catalog/techniques/index.js';
 import { DEFENSE_CATALOG } from '../catalog/defenses/index.js';
+import { JUJUTSU_SPECIAL_ABILITIES } from '../catalog/abilities/jujutsu.js';
 import { adaptDefenseToAbility, adaptTechniqueToAbility } from '../adapters/abilities.js';
 import { getCharacterById, getCharacterByKey } from './characters.js';
 
@@ -18,6 +19,7 @@ export const REGISTERED_ABILITIES = [
     allowedCharacterIds: techniqueOwners.get(item.id) || [],
   })),
   ...DEFENSE_CATALOG.map(adaptDefenseToAbility),
+  ...JUJUTSU_SPECIAL_ABILITIES,
 ];
 
 const byId = new Map(REGISTERED_ABILITIES.map((item) => [item.id, item]));

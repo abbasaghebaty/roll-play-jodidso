@@ -96,6 +96,7 @@ export async function attack(ctx) {
   const key = (ctx.args[0] || '').toLowerCase();
   const tech = own(TECHNIQUES, key);
   if (!tech || !CHARACTERS[me.char_key]?.techs?.includes(key)) return say(ctx, 'این تکنیک مال تو نیست. لیست: /techs');
+  if (tech.runtimeStatus === 'registered_only') return say(ctx, 'این قابلیت ثبت شده، اما اجرای آن هنوز در موتور مبارزه پشتیبانی نمی‌شود.');
   let targets = [];
   if (tech.kind === 'aoe') {
     const everyone = await alivePlayers(env, chat);
