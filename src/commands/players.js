@@ -26,7 +26,7 @@ export async function techs(ctx) {
 
   const lines = keys.map((k) => {
     const t = TECHNIQUES[k];
-    return t ? `<code>${k}</code> — ${esc(t.name)} (پایه ${t.base}، ${t.kind})` : '';
+    return t ? `<code>${k}</code> — ${esc(t.name)} (پایه ${t.base}، ${t.kind})${t.runtimeStatus === 'registered_only' ? ' — ثبت‌شده؛ اجرای رزمی پشتیبانی نمی‌شود' : ''}` : '';
   }).filter(Boolean);
 
   await say(ctx, '⚔️ تکنیک‌های تو:\n' + lines.join('\n'));
