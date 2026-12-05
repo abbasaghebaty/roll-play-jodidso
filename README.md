@@ -124,14 +124,14 @@ Catalogهای زیر منبع canonical داده‌های ثابت‌اند؛ ف
 | `src/data/abilities/contract.js` | قرارداد داده‌ای مشترک Ability و اعتبارسنجی نتیجه declarative Handler |
 | `src/data/validation/abilities.js` | اعتبارسنجی ساختار Ability و ارجاع مالکیت به شناسه شخصیت‌های واقعی |
 | `src/data/adapters/abilities.js` | تبدیل read-only تکنیک‌ها و دفاع‌های قدیمی به Ability بدون تغییر Catalog اصلی |
-| `src/data/registry/abilities.js` | Registry یکپارچه‌ی خواندنی Abilityها؛ مالکیت تکنیک از `character.techniqueIds` مشتق می‌شود |
+| `src/data/registry/abilities.js` | Registry یکپارچه‌ی خواندنی Abilityها؛ مالکیت حمله از `character.techniqueIds` و مالکیت قابلیت‌های مستقل از `character.abilityIds` خوانده می‌شود |
 | `src/data/characters.js` | لایه سازگاری runtime برای مصرف‌کننده‌های قدیمی Combat؛ منبع canonical در `data/catalog/` است |
 | `src/data/catalog/techniques/` | داده canonical تکنیک‌ها؛ مقادیر Rank/Base/نوع/هزینه رایگان مطابق داده قبلی |
 | `src/data/techniques.js` | لایه سازگاری runtime برای مصرف‌کننده‌های قدیمی Combat |
 | `src/data/catalog/defenses/` | داده canonical دفاع‌ها؛ فرمول‌ها همچنان در `game/rules/` هستند |
 | `src/data/defenses.js` | لایه سازگاری runtime برای مصرف‌کننده‌های قدیمی Combat |
 
-**برای اضافه یا اصلاح کردن شخصیت، تکنیک یا دفاع، ابتدا فایل داده‌ی مربوط به آن را تغییر بده.** اتصال تکنیک‌های هر شخصیت از طریق کلیدهای موجود در `characters.js` انجام می‌شود؛ کلید تکنیک باید در `techniques.js` نیز تعریف شده باشد.
+**برای اضافه یا اصلاح کردن شخصیت، تکنیک، دفاع یا قابلیت مستقل، ابتدا Catalog canonical مربوط به آن را تغییر بده.** اتصال تکنیک‌های هر شخصیت از طریق کلیدهای موجود در `characters.js` انجام می‌شود؛ کلید تکنیک باید در `techniques.js` نیز تعریف شده باشد.
 
 ### موتور و رابط بازی
 
