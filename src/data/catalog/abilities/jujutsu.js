@@ -29,9 +29,9 @@ function record({ key, owner, name, category, targeting = noTarget, cost = { mod
 export const JUJUTSU_SPECIAL_ABILITIES = [
   // Yaga: summon attacks, defenses, summons and buffs.
   record({ key: 'yaga_doll_speed_punch', owner: 'yaga', name: 'مشت سرعتی عروسک', category: 'attack', targeting: singleEnemy,
-    effect: { type: 'damage', resolver: 'techDamage' }, config: { rank: 'ash', attackType: 'physical', target: 'single' } }),
+    effect: { type: 'damage', resolver: 'techDamage' }, config: { rank: 'ash', attackType: 'physical', target: 'single', summonAttack: true, summon: 'doll' } }),
   record({ key: 'yaga_panda_strike', owner: 'yaga', name: 'درامین فید', category: 'attack', targeting: singleEnemy,
-    effect: { type: 'damage', resolver: 'techDamage' }, config: { rank: 'wound', attackType: 'physical', defense: 'dodge_only', summon: 'panda' } }),
+    effect: { type: 'damage', resolver: 'techDamage' }, config: { rank: 'wound', attackType: 'physical', defense: 'dodge_only', summonAttack: true, summon: 'panda' } }),
   record({ key: 'yaga_doll_puppet', owner: 'yaga', name: 'عروسک', category: 'summon',
     cost: { mode: 'fixed', resource: 'np', amount: 20 }, effect: { type: 'summon' },
     config: { summonType: 'eternal', hp: 35, sacrificable: true } }),
@@ -105,7 +105,7 @@ export const JUJUTSU_SPECIAL_ABILITIES = [
 
   // Mei Mei.
   record({ key: 'mei_mei_bird_strike', owner: 'mei_mei', name: 'ضربه کلاغ - Bird Strike', category: 'attack', targeting: singleEnemy,
-    effect: { type: 'damage', resolver: 'techDamage' }, config: { rank: 'death', attackType: 'projectile', defense: 'absolute_displacement_only' } }),
+    effect: { type: 'damage', resolver: 'techDamage' }, config: { rank: 'death', attackType: 'projectile', defense: 'absolute_displacement_only', summonAttack: true, summon: 'crow' } }),
   record({ key: 'mei_mei_crow', owner: 'mei_mei', name: 'کلاغ', category: 'summon',
     effect: { type: 'summon' }, config: { summonType: 'countable', sacrificable: true, count: null } }),
   record({ key: 'mei_mei_deflection', owner: 'mei_mei', name: 'منحرف‌سازی', category: 'defense', targeting: self,
@@ -132,7 +132,7 @@ export const JUJUTSU_SPECIAL_ABILITIES = [
     effect: { type: 'buff', buffType: 'hp' }, config: { buffType: 'hp', rank: 'simple' } }),
   record({ key: 'ui_ui_soul_transfer', owner: 'ui_ui', name: 'انتقال روح', category: 'utility',
     targeting: singleEnemy, cost: { mode: 'unsupported' }, effect: { type: 'control' },
-    config: { control: true, positiveResultsPerRound: 3, npPerControlRound: 15,
+    config: { specialTechnique: true, control: true, positiveResultsPerRound: 3, npPerControlRound: 15,
       mutualExclusion: 'teleport_defense', restriction: 'Using either teleport defense or soul transfer once prevents using the other thereafter.' } }),
 
   // Utahime.
@@ -148,7 +148,7 @@ export const JUJUTSU_SPECIAL_ABILITIES = [
     targeting: { mode: 'custom', selection: 'automatic' },
     cost: { mode: 'fixed', resource: 'np', amount: 15, perTarget: true },
     effect: { type: 'buff', buffType: 'rank_up' },
-    config: { target: 'revealability', targetScope: ['self', 'all_allies'], npPerTarget: 15, buff: 'increase one rank', duration: 'activation round through next round' } }),
+    config: { specialTechnique: true, target: 'revealability', targetScope: ['self', 'all_allies'], npPerTarget: 15, buff: 'increase one rank', duration: 'activation round through next round' } }),
   record({ key: 'utahime_curtain', owner: 'utahime', name: 'پرده', category: 'utility',
-    effect: { type: 'special_ability' }, config: { missingRules: ['No further description or mechanics supplied.'] } }),
+    effect: { type: 'special_ability' }, config: { specialTechnique: true, missingRules: ['No further description or mechanics supplied.'] } }),
 ];
