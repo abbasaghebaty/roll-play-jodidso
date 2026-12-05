@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CHARACTER_CATALOG } from '../src/data/catalog/characters/index.js';
+import { JUJUTSU_SPECIAL_ABILITIES } from '../src/data/catalog/abilities/jujutsu.js';
 import { TECHNIQUE_CATALOG } from '../src/data/catalog/techniques/index.js';
 import { DEFENSE_CATALOG } from '../src/data/catalog/defenses/index.js';
 import { CHARACTERS } from '../src/data/characters.js';
@@ -52,17 +53,17 @@ test('unified registry resolves stable IDs, codes, keys and character ownership'
     .filter((item) => item.category === 'attack').map((item) => item.key), ['punch', 'blackflash']);
   assert.deepEqual(getAbilitiesByCharacter('yaga')
     .filter((item) => item.category === 'attack').map((item) => item.key),
-  ['punch_kick', 'yaga_reinforced_punch', 'yaga_doll_rush']);
+  ['punch_kick', 'yaga_reinforced_punch', 'yaga_doll_rush', 'jjk_yaga_doll_speed_punch', 'jjk_yaga_panda_strike']);
   assert.deepEqual(getAbilitiesByCharacter('shoko')
     .filter((item) => item.category === 'attack').map((item) => item.key),
-  ['punch_kick', 'shoko_blade']);
+  ['punch_kick', 'shoko_blade', 'jjk_shoko_reversal_output']);
   assert.ok(getAbilitiesByCharacter('char_jjk_yuji').some((item) => item.key === 'dodge'));
   assert.equal(listAbilities({ category: 'attack' }).length,
     TECHNIQUE_CATALOG.filter((item) => item.active).length);
 });
 
 test('Ability projection preserves existing runtime values and includes confirmed character records', () => {
-  assert.deepEqual(Object.keys(CHARACTERS).sort(), ['dummy', 'maki', 'shoko', 'yaga', 'yuji']);
+  assert.deepEqual(Object.keys(CHARACTERS).sort(), ['dummy', 'kusakabe', 'maki', 'mei_mei', 'nanami', 'shoko', 'ui_ui', 'utahime', 'yaga', 'yuji']);
   assert.deepEqual(CHARACTERS.yuji, {
     name: 'یوجی ایتادوری', hp: 205, np: 210, techs: ['punch', 'blackflash'],
   });
@@ -83,7 +84,7 @@ test('Ability projection preserves existing runtime values and includes confirme
   assert.deepEqual(DEFENSES.dodge, {
     name: 'جاخالی', rank: 'dodge', base: 0, perDie: 5,
   });
-  assert.equal(REGISTERED_ABILITIES.length, TECHNIQUE_CATALOG.length + DEFENSE_CATALOG.length);
+  assert.equal(REGISTERED_ABILITIES.length, TECHNIQUE_CATALOG.length + DEFENSE_CATALOG.length + JUJUTSU_SPECIAL_ABILITIES.length);
   assert.equal(CHARACTER_CATALOG.find((item) => item.key === 'yuji').stats.hp, 205);
 });
 
