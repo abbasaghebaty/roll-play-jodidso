@@ -30,7 +30,8 @@ test('catalog is valid and keeps current runtime values plus confirmed new chara
   );
   assert.equal(TECHNIQUES.blackflash.base, 40);
   assert.equal(TECHNIQUES.test_aoe.kind, 'aoe');
-  assert.equal(TECHNIQUES.yaga_doll_rush.kind, 'aoe');
+  assert.equal(TECHNIQUES.yaga_doll_rush.kind, 'normal');
+  assert.equal(TECHNIQUES.yaga_doll_rush.runtimeStatus, 'registered_only');
   assert.equal(DEFENSES.dodge.perDie, 5);
 });
 
@@ -39,8 +40,8 @@ test('missing English source names are reported as warnings, not invented values
   assert.ok(warnings.some((item) => item.includes('characters[0]') && item.includes('English full name')));
   assert.equal(JUJUTSU_CHARACTERS[0].name.en, null);
   assert.equal(JUJUTSU_CHARACTERS[1].name.en, null);
-  assert.equal(JUJUTSU_CHARACTERS.find((item) => item.key === 'yaga').name.en, null);
-  assert.equal(JUJUTSU_CHARACTERS.find((item) => item.key === 'shoko').name.en, null);
+  assert.equal(JUJUTSU_CHARACTERS.find((item) => item.key === 'yaga').name.en, 'Masamichi Yaga');
+  assert.equal(JUJUTSU_CHARACTERS.find((item) => item.key === 'shoko').name.en, 'Shoko Ieiri');
 });
 
 test('catalog registry resolves stable ids and developer-assigned codes', () => {
@@ -116,8 +117,8 @@ test('ambiguous results remain multiple choices and pagination reports remaining
 test('catalog validation detects duplicate identifiers, codes and broken technique references', async () => {
   const { validateCharacters } = await import('../src/data/validation/characters.js');
   const result = validateCharacters([
-    { id: 'same', code: 'SAME', key: 'a', name: { fa: 'الف', en: null }, stats: { hp: 1, np: 1 }, techniqueIds: ['missing'], active: true },
-    { id: 'same', code: 'SAME', key: 'a', name: { fa: 'ب', en: null }, stats: { hp: 1, np: 1 }, techniqueIds: [], active: true },
+    { id: 'same', code: 'SAME', key: 'a', name: { fa: 'الف', en: null }, stats: { hp: 1, np: 1 }, techniqueIds: ['missing'], abilityIds: [], active: true },
+    { id: 'same', code: 'SAME', key: 'a', name: { fa: 'ب', en: null }, stats: { hp: 1, np: 1 }, techniqueIds: [], abilityIds: [], active: true },
   ], new Set());
   assert.ok(result.errors.some((item) => item.includes('duplicate id')));
   assert.ok(result.errors.some((item) => item.includes('duplicate code')));
