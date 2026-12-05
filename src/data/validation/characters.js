@@ -1,4 +1,4 @@
-export function validateCharacters(characters, techniqueIds) {
+export function validateCharacters(characters, techniqueIds, abilityIds = new Set()) {
   const errors = [];
   const warnings = [];
   const ids = new Set();
@@ -21,6 +21,10 @@ export function validateCharacters(characters, techniqueIds) {
     if (!Array.isArray(item.techniqueIds)) errors.push(`${at}: techniqueIds must be an array`);
     else for (const id of item.techniqueIds) {
       if (!techniqueIds.has(id)) errors.push(`${at}: unknown technique id ${id}`);
+    }
+    if (!Array.isArray(item.abilityIds)) errors.push(`${at}: abilityIds must be an array`);
+    else for (const id of item.abilityIds) {
+      if (!abilityIds.has(id)) errors.push(`${at}: unknown ability id ${id}`);
     }
     if (typeof item.active !== 'boolean') errors.push(`${at}: active must be an explicit boolean`);
   }
