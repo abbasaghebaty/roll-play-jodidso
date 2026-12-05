@@ -148,7 +148,7 @@ export const JUJUTSU_SPECIAL_ABILITIES = [
     targeting: { mode: 'custom', selection: 'automatic' },
     cost: { mode: 'fixed', resource: 'np', amount: 15, perTarget: true },
     effect: { type: 'buff', buffType: 'rank_up' },
-    config: { target: 'revealability', npPerTarget: 15, buff: 'increase one rank', duration: 'activation round through next round' } }),
+    config: { target: 'revealability', targetScope: ['self', 'all_allies'], npPerTarget: 15, buff: 'increase one rank', duration: 'activation round through next round' } }),
   record({ key: 'utahime_curtain', owner: 'utahime', name: 'پرده', category: 'utility',
     effect: { type: 'special_ability' }, config: { missingRules: ['No further description or mechanics supplied.'] } }),
 ];
