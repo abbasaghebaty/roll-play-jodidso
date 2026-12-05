@@ -17,7 +17,6 @@
 ├── docs/
 │   ├── ABILITY-CONTRACT.md          # قرارداد مشترک Ability و سازگاری قدیمی
 │   ├── TARGET-RESOLVER.md           # قرارداد و API تعیین/اعتبارسنجی اهداف Ability
-│   ├── jujutsu/characters.md         # مشخصات هفت شخصیت جوجوتسو و وضعیت اجرای قابلیت‌ها
 │   ├── ABILITY-PLANNING.md           # قرارداد Pipeline محاسبه Effect و Cost
 │   ├── character-selection.md
 │   └── jujutsu/
