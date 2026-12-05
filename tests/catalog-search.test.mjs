@@ -21,11 +21,16 @@ test('catalog is valid and keeps current runtime values plus confirmed new chara
   assert.deepEqual(
     Object.fromEntries(Object.entries(CHARACTERS).map(([key, c]) => [key, [c.hp, c.np, c.techs]])),
     {
-      maki: [200, 0, ['punch']],
-      yuji: [205, 210, ['punch', 'blackflash']],
-      yaga: [195, 190, ['punch_kick', 'yaga_reinforced_punch', 'yaga_doll_rush']],
-      shoko: [185, 190, ['punch_kick', 'shoko_blade']],
       dummy: [500, 500, ['punch', 'blackflash', 'test_aoe', 'test_undef']],
+      kusakabe: [190, 195, ['punch_kick', 'kusakabe_katana_cut', 'kusakabe_moon_drawing', 'kusakabe_misty_moon']],
+      maki: [200, 0, ['punch']],
+      mei_mei: [190, 195, ['punch_kick', 'mei_mei_blade_spin', 'mei_mei_axe_cut', 'mei_mei_multi_axe']],
+      nanami: [195, 195, ['punch_kick', 'nanami_cleaver', 'nanami_reinforced_punch']],
+      shoko: [185, 190, ['punch_kick', 'shoko_blade']],
+      ui_ui: [170, 170, ['punch_kick', 'ui_ui_reinforced_punch']],
+      utahime: [185, 185, ['punch_kick', 'utahime_reinforced_punch', 'utahime_purification_dance']],
+      yaga: [195, 190, ['punch_kick', 'yaga_reinforced_punch', 'yaga_doll_rush']],
+      yuji: [205, 210, ['punch', 'blackflash']],
     },
   );
   assert.equal(TECHNIQUES.blackflash.base, 40);
