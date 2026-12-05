@@ -59,7 +59,7 @@ test('unified registry resolves stable IDs, codes, keys and character ownership'
   ['punch_kick', 'shoko_blade', 'jjk_shoko_reversal_output']);
   assert.ok(getAbilitiesByCharacter('char_jjk_yuji').some((item) => item.key === 'dodge'));
   assert.equal(listAbilities({ category: 'attack' }).length,
-    TECHNIQUE_CATALOG.filter((item) => item.active).length);
+    TECHNIQUE_CATALOG.filter((item) => item.active).length + JUJUTSU_SPECIAL_ABILITIES.filter((item) => item.category === 'attack').length);
 });
 
 test('Ability projection preserves existing runtime values and includes confirmed character records', () => {
@@ -76,10 +76,10 @@ test('Ability projection preserves existing runtime values and includes confirme
     { name: 'شوکو ایری', hp: 185, np: 190 },
   );
   assert.deepEqual(TECHNIQUES.punch, {
-    name: 'مشت', rank: 'scratch', base: 10, kind: 'normal', free: true,
+    name: 'مشت', rank: 'scratch', base: 10, kind: 'normal', targeting: 'single', attackType: 'physical', free: true,
   });
   assert.deepEqual(TECHNIQUES.blackflash, {
-    name: 'بلک فلش', rank: 'disaster', base: 40, kind: 'normal',
+    name: 'بلک فلش', rank: 'disaster', base: 40, kind: 'normal', targeting: 'single', attackType: 'physical',
   });
   assert.deepEqual(DEFENSES.dodge, {
     name: 'جاخالی', rank: 'dodge', base: 0, perDie: 5,
