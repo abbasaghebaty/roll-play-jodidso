@@ -20,6 +20,7 @@
 │   ├── ABILITY-PLANNING.md           # قرارداد Pipeline محاسبه Effect و Cost
 │   ├── character-selection.md
 │   └── jujutsu/
+│       ├── characters.md             # مشخصات هفت شخصیت و وضعیت اجرای قابلیت‌ها
 │       ├── README.md
 │       ├── DECISIONS.md
 │       ├── IMPLEMENTATION-STATUS.md
@@ -57,6 +58,10 @@
     │   ├── techniques.js             # runtime compatibility adapter
     │   ├── defenses.js               # runtime compatibility adapter
     │   ├── catalog/                  # canonical franchise-based data
+    │   │   ├── abilities/            # canonical metadata for non-legacy abilities
+    │   │   ├── characters/           # canonical character records
+    │   │   ├── techniques/           # canonical attack records
+    │   │   └── defenses/             # canonical defense records
     │   ├── registry/                 # stable IDs, codes and search
     │   └── validation/               # Catalog integrity checks
     └── game/
