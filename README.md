@@ -17,6 +17,7 @@
 ├── docs/
 │   ├── ABILITY-CONTRACT.md          # قرارداد مشترک Ability و سازگاری قدیمی
 │   ├── TARGET-RESOLVER.md           # قرارداد و API تعیین/اعتبارسنجی اهداف Ability
+│   ├── jujutsu/characters.md         # مشخصات هفت شخصیت جوجوتسو و وضعیت اجرای قابلیت‌ها
 │   ├── ABILITY-PLANNING.md           # قرارداد Pipeline محاسبه Effect و Cost
 │   ├── character-selection.md
 │   └── jujutsu/
@@ -116,7 +117,8 @@ Catalogهای زیر منبع canonical داده‌های ثابت‌اند؛ ف
 
 | فایل | مسئولیت |
 |---|---|
-| `src/data/catalog/characters/` | منبع canonical شخصیت‌ها بر اساس فرنچایز؛ شناسه و کد پایدار، نام‌ها، سقف منابع و تکنیک‌های مجاز |
+| `src/data/catalog/characters/` | منبع canonical شخصیت‌ها بر اساس فرنچایز؛ شناسه و کد پایدار، نام‌ها، سقف منابع و ارجاع تکنیک/قابلیت |
+| `src/data/catalog/abilities/` | مشخصات canonical قابلیت‌های غیراستاندارد؛ مالکیت، هدف، هزینه، اثر و وضعیت اجرای صریح |
 | `src/data/registry/` | دسترسی مرکزی به شخصیت/تکنیک و Ability با ID و Code و جست‌وجوی دقیق/تقریبی صفحه‌بندی‌شده |
 | `src/data/validation/` | اعتبارسنجی شناسه‌ها، کدها، مقادیر، ارجاع تکنیک‌ها و قرارداد Ability؛ داده انگلیسی ناقص به‌صورت warning گزارش می‌شود |
 | `src/data/abilities/contract.js` | قرارداد داده‌ای مشترک Ability و اعتبارسنجی نتیجه declarative Handler |
