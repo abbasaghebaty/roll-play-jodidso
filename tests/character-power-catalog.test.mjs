@@ -7,6 +7,7 @@ import { CHARACTERS } from '../src/data/characters.js';
 import { TECHNIQUES } from '../src/data/techniques.js';
 import { validateCatalog } from '../src/data/validation/index.js';
 import { getAbilitiesByCharacter, getAbilityByKey } from '../src/data/registry/abilities.js';
+import { getCharacterByCode } from '../src/data/registry/characters.js';
 import { techDamage, techNpCost } from '../src/game/rules/attack.js';
 import { planAbility } from '../src/game/planning/ability.js';
 
@@ -30,6 +31,8 @@ test('all seven specified characters have exact resources and stable numeric cod
   assert.equal(CHARACTER_CATALOG.filter((item) => ['yaga', 'shoko'].includes(item.key)).length, 2);
   assert.equal(byKey('yaga').id, 'char_jjk_yaga');
   assert.equal(byKey('shoko').id, 'char_jjk_shoko');
+  assert.equal(getCharacterByCode('YAGA').key, 'yaga');
+  assert.equal(getCharacterByCode('SHOKO').key, 'shoko');
 });
 
 test('Yaga and Shoko existing attack records are updated rather than duplicated', () => {
