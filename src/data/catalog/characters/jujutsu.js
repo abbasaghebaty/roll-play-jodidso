@@ -11,7 +11,7 @@ export const JUJUTSU_CHARACTERS = [
     techniqueIds: ['tech_jjk_punch', 'tech_jjk_blackflash'], abilityIds: [], active: true,
   },
   {
-    id: 'char_jjk_yaga', code: '001', key: 'yaga',
+    id: 'char_jjk_yaga', code: '001', legacyCodes: ['YAGA'], key: 'yaga',
     name: { fa: 'ماسامیچی یاگا', en: 'Masamichi Yaga' }, stats: { hp: 195, np: 190 },
     techniqueIds: ['tech_jjk_punch_kick', 'tech_jjk_yaga_reinforced_punch', 'tech_jjk_yaga_doll_rush'],
     abilityIds: ['ability_jjk_yaga_doll_puppet', 'ability_jjk_yaga_panda', 'ability_jjk_yaga_panda_strike',
@@ -20,7 +20,7 @@ export const JUJUTSU_CHARACTERS = [
     active: true,
   },
   {
-    id: 'char_jjk_shoko', code: '002', key: 'shoko',
+    id: 'char_jjk_shoko', code: '002', legacyCodes: ['SHOKO'], key: 'shoko',
     name: { fa: 'شوکو ایری', en: 'Shoko Ieiri' }, stats: { hp: 185, np: 190 },
     techniqueIds: ['tech_jjk_punch_kick', 'tech_jjk_shoko_blade'],
     abilityIds: ['ability_jjk_shoko_reversal_output', 'ability_jjk_shoko_cursed_barrier',
