@@ -30,6 +30,7 @@ class SQLiteD1 {
         alive INTEGER NOT NULL DEFAULT 1, seat INTEGER NOT NULL DEFAULT 0,
         poisoned INTEGER NOT NULL DEFAULT 0, drained INTEGER NOT NULL DEFAULT 0,
         last_tech TEXT NOT NULL DEFAULT '', spam INTEGER NOT NULL DEFAULT 0,
+        departed INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY(chat_id,user_id)
       );
       CREATE TABLE character_selection_requests (
@@ -237,9 +238,9 @@ test('migration 0003 preserves existing game rows and adds only selection metada
   const DB = new DatabaseSync(':memory:');
   const migration = await readFile(new URL('../migrations/0003_private_character_selection.sql', import.meta.url), 'utf8');
   DB.exec('CREATE TABLE games(chat_id INTEGER PRIMARY KEY,status TEXT,turn_user INTEGER)');
-  DB.exec('CREATE TABLE players(chat_id INTEGER,user_id INTEGER,char_key TEXT,hp INTEGER,np INTEGER,PRIMARY KEY(chat_id,user_id))');
+  DB.exec('CREATE TABLE players(chat_id INTEGER,user_id INTEGER,char_key TEXT,hp INTEGER,np INTEGER,departed INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(chat_id,user_id))');
   DB.exec("INSERT INTO games VALUES(10,'lobby',0)");
-  DB.exec("INSERT INTO players VALUES(10,77,'yuji',80,100)");
+  DB.exec("INSERT INTO players(chat_id,user_id,char_key,hp,np) VALUES(10,77,'yuji',80,100)");
   DB.exec(migration);
   const row = DB.prepare('SELECT * FROM games WHERE chat_id=10').get();
   assert.equal(row.status, 'lobby');
@@ -247,7 +248,9 @@ test('migration 0003 preserves existing game rows and adds only selection metada
   assert.match(row.session_id, /^[a-f0-9]{32}$/);
   assert.equal(row.selection_token_hash, null);
   assert.ok(row.selection_expires_at);
-  const existingPlayer = DB.prepare('SELECT * FROM players WHERE chat_id=10 AND user_id=77').get();
+  const existingPlayer = DB.prepare(
+    'SELECT chat_id,user_id,char_key,hp,np FROM players WHERE chat_id=10 AND user_id=77'
+  ).get();
   assert.deepEqual({ ...existingPlayer }, { chat_id: 10, user_id: 77, char_key: 'yuji', hp: 80, np: 100 });
   assert.equal(DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='character_selection_requests'").get().name,
     'character_selection_requests');

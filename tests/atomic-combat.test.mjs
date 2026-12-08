@@ -16,6 +16,7 @@ class SQLiteD1 {
         chat_id INTEGER, user_id INTEGER, hp INTEGER,
         alive INTEGER DEFAULT 1, np INTEGER DEFAULT 100,
         team TEXT DEFAULT '', seat INTEGER DEFAULT 0,
+        departed INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY(chat_id,user_id)
       );
       CREATE TABLE games (chat_id INTEGER PRIMARY KEY, status TEXT, turn_user INTEGER);
@@ -219,9 +220,9 @@ test('ordered D1 migrations add the ledger and turn claim without changing exist
   const db = new DatabaseSync(':memory:');
   db.exec(`
     CREATE TABLE games(chat_id INTEGER PRIMARY KEY, status TEXT, turn_user INTEGER);
-    CREATE TABLE players(chat_id INTEGER, user_id INTEGER, hp INTEGER, PRIMARY KEY(chat_id,user_id));
+    CREATE TABLE players(chat_id INTEGER, user_id INTEGER, hp INTEGER, departed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat_id,user_id));
     INSERT INTO games VALUES(77,'active',9);
-    INSERT INTO players VALUES(77,9,123);
+    INSERT INTO players(chat_id,user_id,hp) VALUES(77,9,123);
   `);
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   db.exec(await readFile(resolve(root, 'migrations/0001_combat_actions.sql'), 'utf8'));
