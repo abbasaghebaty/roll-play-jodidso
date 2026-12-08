@@ -1,4 +1,4 @@
-import { all, first, run, batch } from '../../db.js';
+import { first, run, batch } from '../../db.js';
 import { getCharacterByKey } from '../../data/registry/characters.js';
 
 const SESSION_ID_PATTERN = /^[a-f0-9]{32}$/i;
@@ -65,14 +65,27 @@ export async function createSelectionRequest(env, {
   if (!game) return { ok: false, reason: 'closed_or_invalid_session' };
 
   const requestId = randomHex(12);
-  await batch(env.DB, [
-    { sql: "UPDATE character_selection_requests SET status='cancelled' WHERE chat_id=? AND user_id=? AND session_id=? AND status='pending'",
-      args: [game.chat_id, userId, sessionId] },
-    { sql: `INSERT INTO character_selection_requests
-      (request_id,chat_id,user_id,session_id,private_chat_id,user_name,status,prompt_message_id,expires_at)
-      VALUES (?,?,?,?,?,?,'pending',?,datetime('now','+30 minutes'))`,
-      args: [requestId, game.chat_id, userId, sessionId, privateChatId, userName || 'بازیکن', promptMessageId] },
-  ]);
+  try {
+    await batch(env.DB, [
+      { sql: "UPDATE character_selection_requests SET status='cancelled' WHERE chat_id=? AND user_id=? AND session_id=? AND status='pending'",
+        args: [game.chat_id, userId, sessionId] },
+      { sql: `INSERT INTO character_selection_requests
+        (request_id,chat_id,user_id,session_id,private_chat_id,user_name,status,prompt_message_id,expires_at)
+        VALUES (?,?,?,?,?,?,'pending',?,datetime('now','+30 minutes'))`,
+        args: [requestId, game.chat_id, userId, sessionId, privateChatId, userName || 'بازیکن', promptMessageId] },
+    ]);
+  } catch (error) {
+    // Migration 0004 enforces one pending request per user/session. A
+    // simultaneous /start may lose the race; reuse the winner instead of
+    // failing the update or creating a second pending request.
+    if (/unique|constraint/i.test(String(error?.message || error))) {
+      const existing = await first(env.DB,
+        "SELECT * FROM character_selection_requests WHERE chat_id=? AND user_id=? AND session_id=? AND status='pending' ORDER BY created_at DESC, rowid DESC LIMIT 1",
+        game.chat_id, userId, sessionId);
+      if (existing) return { ok: true, game, request: existing, reused: true };
+    }
+    throw error;
+  }
 
   return {
     ok: true,
@@ -160,7 +173,7 @@ export async function completeCharacterSelection(env, request, character) {
   const statements = [
     {
       sql: `UPDATE players
-        SET char_key=?, max_hp=?, hp=MIN(hp,?), max_np=?, np=MIN(np,?)
+        SET char_key=?, max_hp=?, hp=MIN(hp,?), max_np=?, np=MIN(np,?), departed=0
         WHERE chat_id=? AND user_id=?
           AND EXISTS (SELECT 1 FROM games WHERE chat_id=? AND session_id=? AND status='lobby' AND selection_expires_at>datetime('now'))
           AND EXISTS (SELECT 1 FROM character_selection_requests

@@ -6,6 +6,8 @@ import { getGame, alivePlayers } from '../engine.js';
 import { mention, answerCallback } from '../../telegram.js';
 import { editOrSendKeyboard, turnPromptView, showStatusAlert, showTechniquesAlert, settleMenuMessage, pendingCount, showTechniqueMenu } from './prompts.js';
 import { refreshBattlePanel } from './panel.js';
+import { consumeRateLimit } from '../../rate-limit.js';
+import { logEvent } from '../../log.js';
 
 export async function handleBattleCallback(query, env, handlers) {
   const data = String(query.data || '');
@@ -17,6 +19,17 @@ export async function handleBattleCallback(query, env, handlers) {
   }
 
   const chat = m.chat.id;
+
+  const limit = await consumeRateLimit(env, 'callback', `${chat}:${uid}`);
+  if (!limit.allowed) {
+    await logEvent(env, {
+      chat, user: uid, kind: 'event', text: 'rate-limited',
+      data: { category: 'callback', retry_after: limit.retryAfter, callback: data.slice(0, 40) },
+    });
+    return answerCallback(env, query.id,
+      `⏳ کمی آرام‌تر! ${Math.max(1, limit.retryAfter)} ثانیه دیگر دوباره تلاش کن.`, true);
+  }
+
   const game = await getGame(env, chat);
 
   if (!game) return answerCallback(env, query.id, 'بازی‌ای پیدا نشد.');
@@ -84,7 +97,9 @@ export async function handleBattleCallback(query, env, handlers) {
       return answerCallback(env, query.id, 'این گزینه فقط برای بازیکن نوبت‌دار است.', true);
     }
 
-    const player = await first(env.DB, 'SELECT * FROM players WHERE chat_id=? AND user_id=? AND alive=1', chat, uid);
+    const player = await first(env.DB,
+      'SELECT * FROM players WHERE chat_id=? AND user_id=? AND alive=1 AND departed=0',
+      chat, uid);
 
     if (!player) return answerCallback(env, query.id, 'تو در بازی نیستی یا حذف شده‌ای.', true);
 
@@ -103,7 +118,9 @@ export async function handleBattleCallback(query, env, handlers) {
       return answerCallback(env, query.id, 'نوبت تو نیست.', true);
     }
 
-    const player = await first(env.DB, 'SELECT * FROM players WHERE chat_id=? AND user_id=? AND alive=1', chat, uid);
+    const player = await first(env.DB,
+      'SELECT * FROM players WHERE chat_id=? AND user_id=? AND alive=1 AND departed=0',
+      chat, uid);
     const tech = TECHNIQUES[key];
 
     if (!player || !tech || !CHARACTERS[player.char_key]?.techs?.includes(key)) {
@@ -126,7 +143,8 @@ export async function handleBattleCallback(query, env, handlers) {
       return;
     }
 
-    const targets = await all(env.DB, 'SELECT * FROM players WHERE chat_id=? AND alive=1 ORDER BY seat', chat);
+    const targets = await all(env.DB,
+      'SELECT * FROM players WHERE chat_id=? AND alive=1 AND departed=0 ORDER BY seat', chat);
     const allowed = targets.filter(p => p.user_id !== uid && (!player.team || p.team !== player.team));
 
     if (!allowed.length) {

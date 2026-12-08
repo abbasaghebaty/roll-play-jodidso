@@ -1,6 +1,6 @@
 // گزارش مشکل (/bug) و ابزارهای بررسی لاگ. گزارش‌ها در جدول reports ذخیره می‌شوند.
 import { all, first, run } from './db.js';
-import { say, isStaff } from './util.js';
+import { say, isStaff, parsePositiveId, parseIntArg } from './util.js';
 import { esc, send, sendDocument, deleteMessage } from './telegram.js';
 import { logEvent, recentLogs, fmtLog, fmtTime, cut } from './log.js';
 
@@ -98,8 +98,8 @@ export async function bugs(ctx) {
 }
 
 async function getReport(ctx) {
-  const id = parseInt(ctx.args[0], 10);
-  if (!id) { await say(ctx, 'شماره‌ی گزارش را بنویس. مثال: <code>/bugshow 3</code>'); return null; }
+  const id = parsePositiveId(ctx.args[0]);
+  if (!id) { await say(ctx, 'شماره‌ی گزارش باید یک عدد صحیح مثبت باشد. مثال: <code>/bugshow 3</code>'); return null; }
   const r = await first(ctx.env.DB, 'SELECT * FROM reports WHERE id=?', id);
   if (!r) { await say(ctx, 'گزارشی با این شماره نیست.'); return null; }
   return r;
@@ -179,8 +179,8 @@ export async function bugexport(ctx) {
 // /logs [تعداد] [آیدی_چت] — آخرین لاگ‌های همین چت
 export async function logs(ctx) {
   if (!(await needStaff(ctx))) return;
-  const n = Math.min(60, Math.max(1, parseInt(ctx.args[0], 10) || 20));
-  const chat = ctx.args[1] ? parseInt(ctx.args[1], 10) : ctx.chat;
+  const n = parseIntArg(ctx.args[0], { min: 1, max: 60 }) || 20;
+  const chat = ctx.args[1] == null ? ctx.chat : parseIntArg(ctx.args[1]);
   if (!Number.isInteger(chat)) return say(ctx, 'مثال: <code>/logs 30</code> یا <code>/logs 30 -100123456</code>');
   const rows = await recentLogs(ctx.env, chat, n);
   await sendPre(ctx, `🧾 <b>${rows.length} لاگ آخر چت ${chat}:</b>`, rows.map(fmtLog), true);

@@ -1,19 +1,20 @@
 // Reusable message and prompt views for turns, defenses and status popups.
-import { all, first, run } from '../../db.js';
+import { all, first } from '../../db.js';
 import { CHARACTERS } from '../../data/characters.js';
 import { TECHNIQUES } from '../../data/techniques.js';
 import { DEFENSES } from '../../data/defenses.js';
 import { getGame } from '../engine.js';
-import { mention, esc, sendKeyboard, editMessage, answerCallback, deleteMessage } from '../../telegram.js';
+import { mention, sendKeyboard, editMessage, answerCallback } from '../../telegram.js';
+import { sendPrompt, trackMessage, clearTrackedKind, dropMessage } from '../cleanup.js';
 
 export async function editOrSendKeyboard(env, chat, messageId, text, markup) {
   try {
     return await editMessage(env, chat, messageId, text, markup);
   } catch (e) {
-    if (!/429|Too Many Requests/i.test(String(e?.message || e))) throw e;
+    if (Number(e?.status) !== 429 && !/429|Too Many Requests/i.test(String(e?.message || e))) throw e;
     console.warn('Telegram edit rate limited; sending a replacement keyboard message.');
     const sent = await sendKeyboard(env, chat, text, markup);
-    await deleteMessage(env, chat, messageId);
+    await dropMessage(env, chat, messageId);
     return sent;
   }
 }
@@ -29,9 +30,11 @@ export function turnPromptView(player) {
   return { text, markup: { inline_keyboard: rows } };
 }
 
+// Turn prompts are owned by cleanup.js: sending a new one rotates (deletes)
+// the previous tracked prompt, so they cannot accumulate across turns.
 export async function sendTurnPrompt(env, chat, player) {
   const v = turnPromptView(player);
-  await sendKeyboard(env, chat, v.text, v.markup);
+  return sendPrompt(env, chat, v.text, v.markup);
 }
 
 function defensePromptView(target, attacker, dmg) {
@@ -48,7 +51,7 @@ export async function sendDefensePrompt(env, chat, target, attacker, dmg) {
     const v = defensePromptView(target, attacker, dmg);
     const sent = await sendKeyboard(env, chat, v.text, v.markup);
     const id = sent?.result?.message_id;
-    if (id) await run(env.DB, 'INSERT INTO bot_msgs (chat_id, message_id, kind) VALUES (?,?,?)', chat, id, `def:${target.user_id}`);
+    await trackMessage(env, chat, id, `def:${target.user_id}`);
     return true;
   } catch (e) {
     console.error('sendDefensePrompt failed:', e);
@@ -57,15 +60,7 @@ export async function sendDefensePrompt(env, chat, target, attacker, dmg) {
 }
 
 export async function clearDefensePrompts(env, chat, targetId) {
-  try {
-    const rows = await all(env.DB, 'SELECT id, message_id FROM bot_msgs WHERE chat_id=? AND kind=?', chat, `def:${targetId}`);
-    for (const r of rows) {
-      await run(env.DB, 'DELETE FROM bot_msgs WHERE id=?', r.id);
-      await deleteMessage(env, chat, r.message_id);
-    }
-  } catch (e) {
-    console.error('clearDefensePrompts failed:', e);
-  }
+  return clearTrackedKind(env, chat, `def:${targetId}`);
 }
 
 const ALERT_MAX = 200;
@@ -111,10 +106,12 @@ export async function settleMenuMessage(env, chat, messageId, before) {
     const waiting = await first(env.DB, 'SELECT COUNT(*) AS n FROM pending WHERE chat_id=?', chat);
     const done = !game || game.status !== 'active' || game.turn_user !== before.turnUser || (waiting?.n || 0) > before.pending;
     if (done) {
-      await deleteMessage(env, chat, messageId);
+      await dropMessage(env, chat, messageId);
       return;
     }
-    const player = await first(env.DB, 'SELECT * FROM players WHERE chat_id=? AND user_id=? AND alive=1', chat, before.turnUser);
+    const player = await first(env.DB,
+      'SELECT * FROM players WHERE chat_id=? AND user_id=? AND alive=1 AND departed=0',
+      chat, before.turnUser);
     if (player) {
       const v = turnPromptView(player);
       await editOrSendKeyboard(env, chat, messageId, v.text, v.markup);

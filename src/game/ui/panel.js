@@ -5,8 +5,10 @@ import { getGame } from '../engine.js';
 import { mention, esc, sendKeyboard, editMessage, pinMessage } from '../../telegram.js';
 import { sendTurnPrompt } from './prompts.js';
 import { buildSelectionUrl } from '../selection/requests.js';
+import { clearTurnPrompt } from '../cleanup.js';
 
-const label = (p) => `${mention(p)} — ${esc(CHARACTERS[p.char_key]?.name || p.char_key)} ❤️${p.hp} 🔮${p.np}`;
+const eligible = (p) => p.alive && !p.departed;
+const label = (p) => `${mention(p)} — ${esc(CHARACTERS[p.char_key]?.name || p.char_key)} ❤️${p.hp} 🔮${p.np}${p.departed ? ' ⛔ خارج‌شده' : ''}`;
 
 export async function renderBattlePanel(env, chat, messageId = null) {
   const game = await getGame(env, chat);
@@ -17,9 +19,17 @@ export async function renderBattlePanel(env, chat, messageId = null) {
 
   let text = `⚔️ <b>رول‌پلی انیمه</b>\nوضعیت: <b>${esc(game.status === 'lobby' ? 'لابی ثبت‌نام' : game.status === 'active' ? 'در حال مبارزه' : 'پایان بازی')}</b>\n\n`;
 
-  text += players.map(p => `${p.user_id === game.turn_user && game.status === 'active' ? '🎯 ' : ''}${p.alive ? '🟢' : '💀'} ${label(p)}`).join('\n') || 'هنوز بازیکنی ثبت‌نام نکرده.';
+  text += players.map(p => `${p.user_id === game.turn_user && game.status === 'active' ? '🎯 ' : ''}${p.departed ? '⛔' : (p.alive ? '🟢' : '💀')} ${label(p)}`).join('\n') || 'هنوز بازیکنی ثبت‌نام نکرده.';
 
-  if (game.status === 'lobby') text += '\n\nبرای ثبت‌نام یا تغییر کاراکتر، دکمه انتخاب را بزن و در پیوی ربات جست‌وجو کن.';
+  if (game.status === 'lobby') {
+    text += [
+      '',
+      '📝 <b>راهنمای شروع:</b>',
+      '۱) دکمه‌ی «👤 انتخاب کاراکتر» را بزن.',
+      '۲) در پیوی ربات نام یا کد کاراکتر را جست‌وجو و تأیید کن.',
+      '۳) برای شروع دست‌کم ۲ بازیکن لازم است؛ مستر دکمه‌ی شروع را بزند.',
+    ].join('\n');
+  }
   if (game.status === 'active' && current) text += `\n\n🎯 نوبت: ${mention(current)}`;
 
   if (pending.length) text += '\n\n🛡 حمله‌های منتظر دفاع:\n' + pending.map(p => {
@@ -43,7 +53,7 @@ export async function renderBattlePanel(env, chat, messageId = null) {
       console.error('Private character selection link unavailable:', error);
     }
 
-    if (players.length >= 2) {
+    if (players.filter(eligible).length >= 2) {
       rows.push([{ text: '⚔️ شروع بازی', callback_data: 'rp:b' }]);
     }
   }
@@ -110,22 +120,43 @@ export async function refreshBattlePanel(env, chat) {
 
     const game = await getGame(env, chat);
 
-    if (!game || game.status !== 'active' || !game.turn_user) return;
+    if (!game || game.status !== 'active' || !game.turn_user) {
+      await clearTurnPrompt(env, chat);
+      return;
+    }
 
-    const player = await first(env.DB, 'SELECT * FROM players WHERE chat_id=? AND user_id=? AND alive=1', chat, game.turn_user);
-    if (!player) return;
+    const player = await first(env.DB,
+      'SELECT * FROM players WHERE chat_id=? AND user_id=? AND alive=1 AND departed=0',
+      chat, game.turn_user);
+    if (!player) {
+      await clearTurnPrompt(env, chat);
+      return;
+    }
 
     const waiting = await first(env.DB, 'SELECT COUNT(*) AS n FROM pending WHERE chat_id=?', chat);
     if (waiting?.n > 0) return;
 
-    const stateTurn = await first(env.DB, 'SELECT turn_user FROM battle_turn_ui WHERE chat_id=?', chat);
-    if (stateTurn?.turn_user === player.user_id) return;
+    // Atomically claim this turn's prompt. Concurrent refreshes (Telegram
+    // retry, callback + command) cannot send two prompts for the same turn.
+    const claim = await run(env.DB,
+      `INSERT INTO battle_turn_ui (chat_id,turn_user) VALUES (?,?)
+       ON CONFLICT(chat_id) DO UPDATE SET turn_user=excluded.turn_user
+       WHERE battle_turn_ui.turn_user<>excluded.turn_user`,
+      chat, player.user_id);
+    if ((claim?.meta?.changes || 0) === 0) return;
 
-    await sendTurnPrompt(env, chat, player);
-
-    await run(env.DB, 'INSERT OR REPLACE INTO battle_turn_ui (chat_id, turn_user) VALUES (?,?)', chat, player.user_id);
+    try {
+      const sent = await sendTurnPrompt(env, chat, player);
+      if (!sent?.result?.message_id) throw new Error('turn prompt was not delivered');
+    } catch (error) {
+      // Release the claim so the next refresh can retry without leaving the
+      // game convinced that a prompt exists in Telegram.
+      await run(env.DB,
+        'DELETE FROM battle_turn_ui WHERE chat_id=? AND turn_user=?', chat, player.user_id);
+      throw error;
+    }
 
   } catch (e) {
-    console.error('refreshBattlePanel failed:', e);
+    console.error('refreshBattlePanel failed:', e?.message || e);
   }
 }

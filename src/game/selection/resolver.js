@@ -14,10 +14,21 @@ import {
   completeCharacterSelection,
   cancelSelectionRequest,
 } from './requests.js';
-import { send, sendKeyboard, answerCallback, esc } from '../../telegram.js';
+import { send, sendKeyboard, answerCallback, deleteMessage, esc } from '../../telegram.js';
 import { refreshBattlePanel } from '../ui/panel.js';
+import { sendResult } from '../cleanup.js';
+import { consumeRateLimit } from '../../rate-limit.js';
 
 const PAGE_SIZE = 5;
+
+function retryText(result) {
+  return `⏳ کمی آرام‌تر! چند ثانیه دیگر دوباره تلاش کن (${Math.max(1, result.retryAfter)} ثانیه).`;
+}
+
+function cleanupSelectionMessage(env, chatId, messageId) {
+  if (!messageId) return Promise.resolve(false);
+  return deleteMessage(env, chatId, messageId);
+}
 
 function selectionPromptMarkup(requestId) {
   return { inline_keyboard: [[{ text: 'لغو انتخاب', callback_data: `cs:x:${requestId}` }]] };
@@ -25,6 +36,11 @@ function selectionPromptMarkup(requestId) {
 
 export async function startCharacterSelection(ctx, payload) {
   if (!ctx.private) return send(ctx.env, ctx.chat, 'لینک انتخاب کاراکتر را در پیوی ربات باز کن.');
+
+  const limit = await consumeRateLimit(ctx.env, 'selection_start', ctx.uid);
+  if (!limit.allowed) return send(ctx.env, ctx.chat, retryText(limit));
+
+  const previous = await getActiveSelectionRequest(ctx.env, ctx.uid, ctx.chat);
   const result = await createSelectionRequest(ctx.env, {
     payload,
     userId: ctx.uid,
@@ -37,6 +53,12 @@ export async function startCharacterSelection(ctx, payload) {
       result.reason === 'invalid_link'
         ? 'لینک انتخاب معتبر نیست.'
         : 'این لینک مربوط به مسابقه‌ای قدیمی است یا لابی آن بسته شده. از پنل فعلی گروه دوباره وارد شو.');
+  }
+
+  // A replacement /start should not leave the previous instruction keyboard
+  // behind. Failure to delete it is non-fatal.
+  if (previous && previous.request_id !== result.request.request_id) {
+    await cleanupSelectionMessage(ctx.env, ctx.chat, previous.prompt_message_id);
   }
 
   const sent = await sendKeyboard(
@@ -86,6 +108,12 @@ export async function handleSelectionText(ctx, text) {
   const request = await getActiveSelectionRequest(ctx.env, ctx.uid, ctx.chat);
   if (!request) return false;
 
+  const limit = await consumeRateLimit(ctx.env, 'selection_search', ctx.uid);
+  if (!limit.allowed) {
+    await send(ctx.env, ctx.chat, retryText(limit));
+    return true;
+  }
+
   const query = String(text || '').trim();
   if (!query) return send(ctx.env, ctx.chat, 'نام یا کد کاراکتر را بفرست.');
   await updateSelectionSearch(ctx.env, request, query);
@@ -120,6 +148,9 @@ export async function handleSelectionCallback(query, env) {
     return answerCallback(env, query.id, 'این دکمه فقط در پیوی و برای صاحب درخواست معتبر است.', true);
   }
 
+  const limit = await consumeRateLimit(env, 'selection_choice', userId);
+  if (!limit.allowed) return answerCallback(env, query.id, retryText(limit), true);
+
   const [, action, requestId, value] = data.split(':');
   const checked = await validateSelectionRequest(env, requestId, userId, message.chat.id);
   if (!checked.ok) {
@@ -133,6 +164,8 @@ export async function handleSelectionCallback(query, env) {
 
   if (action === 'x') {
     await cancelSelectionRequest(env, request);
+    await cleanupSelectionMessage(env, message.chat.id, request.prompt_message_id);
+    await cleanupSelectionMessage(env, message.chat.id, message.message_id);
     await answerCallback(env, query.id, 'درخواست لغو شد.');
     return send(env, message.chat.id, 'انتخاب کاراکتر لغو شد.');
   }
@@ -171,10 +204,20 @@ export async function handleSelectionCallback(query, env) {
     if (!result.applied) {
       return answerCallback(env, query.id, 'ثبت انجام نشد؛ احتمالاً لابی بسته شده یا درخواست هم‌زمان تغییر کرده است.', true);
     }
+    await cleanupSelectionMessage(env, message.chat.id, request.prompt_message_id);
+    await cleanupSelectionMessage(env, message.chat.id, message.message_id);
     await answerCallback(env, query.id, 'انتخاب ثبت شد.');
     await send(env, message.chat.id,
       `✅ ${esc(selected.name.fa)} برای این مسابقه ثبت شد.\n❤️ ${result.player.hp}/${result.player.max_hp}  🔮 ${result.player.np}/${result.player.max_np}`);
     await refreshBattlePanel(env, request.chat_id);
+    // Persistence succeeded before this group status update; a Telegram
+    // failure here must not cause the selection to be reported as failed.
+    try {
+      await sendResult(env, request.chat_id,
+        `✅ ${esc(result.player.name)} کاراکتر ${esc(selected.name.fa)} را انتخاب کرد.`);
+    } catch (error) {
+      console.error('selection group confirmation failed:', error?.message || error);
+    }
     return;
   }
 

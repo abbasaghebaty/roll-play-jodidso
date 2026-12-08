@@ -6,10 +6,10 @@ import { DEFENSES } from '../data/defenses.js';
 import { rollAttack, techSelfDamage, d10 } from '../game/rules.js';
 import { getAbilityByKey } from '../data/registry/abilities.js';
 import { planAbility } from '../game/planning/ability.js';
-import { getGame, getPlayer, alivePlayers, checkWin, advanceTurn, applyDamage, resolvePendingDefense, clearUnavailablePendingDefenses, clearPendingDefenseForTarget, commitAttack, commitSelfDamage } from '../game/engine.js';
+import { getGame, getPlayer, alivePlayers, checkWin, advanceTurn, markPlayerDeparted, resolvePendingDefense, clearUnavailablePendingDefenses, clearPendingDefenseForTarget, commitAttack, commitSelfDamage } from '../game/engine.js';
 import { say, sayFlow, isMaster, resolveId, own } from '../util.js';
 import { mention, esc } from '../telegram.js';
-import { clearResults } from '../game/cleanup.js';
+import { clearResults, clearTurnPrompt, clearAllDefensePrompts } from '../game/cleanup.js';
 import { logEvent } from '../log.js';
 import { refreshBattlePanel, sendDefensePrompt, clearDefensePrompts } from '../game/ui.js';
 import { sayThenRefresh } from './helpers.js';
@@ -22,6 +22,9 @@ async function afterResolve(ctx) {
   const currentGame = await getGame(env, chat);
   const win = await checkWin(env, chat);
   if (win) {
+    await clearTurnPrompt(env, chat);
+    await clearAllDefensePrompts(env, chat);
+    await run(env.DB, 'DELETE FROM battle_turn_ui WHERE chat_id=?', chat);
     ctx.refreshAfter = true;
     return `\n\n🏆 بازی تمام شد! برنده: ${win.length ? win.map(mention).join('، ') : 'هیچ‌کس'}`;
   }
@@ -37,14 +40,60 @@ async function passTurn(ctx) {
   return next ? `\n\n🎯 نوبت: ${mention(next)}` : '';
 }
 
-// A Telegram left-chat service message means this target cannot answer now.
-export async function handleUnavailableDefenseTarget(ctx, targetId) {
-  const cleared = await clearPendingDefenseForTarget(ctx.env, ctx.chat, targetId);
-  if (!cleared) return;
-  await clearDefensePrompts(ctx.env, ctx.chat, targetId);
-  const tail = await afterResolve(ctx);
+// A Telegram left-chat service message is direct evidence that the member is
+// no longer available to this group. Mark them as departed (without deleting
+// their historical row), cancel defenses aimed at them, and advance only when
+// the turn engine would otherwise wait for them forever.
+export async function handleMemberDeparture(ctx, targetId) {
+  const { env, chat } = ctx;
+  const game = await getGame(env, chat);
+  const player = await getPlayer(env, chat, targetId);
+  if (!game || !player) return false;
+
+  await markPlayerDeparted(env, chat, targetId);
+  const cleared = await clearPendingDefenseForTarget(env, chat, targetId);
+  await clearDefensePrompts(env, chat, targetId);
+
+  if (game.status === 'lobby') {
+    ctx.refreshAfter = true;
+    await sayThenRefresh(ctx,
+      `⚠️ ${mention(player)} از گروه خارج شد و از فهرست بازیکنان لابی کنار گذاشته شد.`);
+    return true;
+  }
+
+  if (game.status !== 'active') {
+    ctx.refreshAfter = true;
+    await sayThenRefresh(ctx, `⚠️ ${mention(player)} از گروه خارج شد.`);
+    return true;
+  }
+
+  const win = await checkWin(env, chat);
+  if (win) {
+    await clearTurnPrompt(env, chat);
+    await clearAllDefensePrompts(env, chat);
+    await run(env.DB, 'DELETE FROM battle_turn_ui WHERE chat_id=?', chat);
+    ctx.refreshAfter = true;
+    await sayThenRefresh(ctx,
+      `⚠️ ${mention(player)} از گروه خارج شد.\n\n🏆 بازی تمام شد! برنده: ${win.length ? win.map(mention).join('، ') : 'هیچ‌کس'}`);
+    return true;
+  }
+
+  const left = await first(env.DB, 'SELECT COUNT(*) AS n FROM pending WHERE chat_id=?', chat);
+  let tail = '';
+  // The departed player cannot answer a current prompt, and canceled pending
+  // hits belong to an action that is already resolved. Advance only when no
+  // other defense is still outstanding.
+  if ((game.turn_user === targetId || cleared > 0) && (left?.n || 0) === 0) {
+    const next = await advanceTurn(env, chat, game.turn_user);
+    await run(env.DB, 'DELETE FROM battle_turn_ui WHERE chat_id=?', chat);
+    tail = next ? `\n\n🎯 نوبت: ${mention(next)}` : '';
+  }
+
+  ctx.refreshAfter = true;
+  const clearedText = cleared > 0 ? ` ${cleared} حمله‌ی منتظر بدون اعمال دمیج پاک شد.` : '';
   await sayThenRefresh(ctx,
-    `⚠️ هدف ${targetId} از گروه خارج شد؛ ${cleared} حمله منتظر بدون اعمال دمیج پاک شد.${tail}`);
+    `⚠️ ${mention(player)} از گروه خارج شد و دیگر در نوبت‌ها شرکت نمی‌کند.${clearedText}${tail}`);
+  return true;
 }
 async function resolveHits(ctx, target, defValue, label) {
   const { env, chat } = ctx;
@@ -72,7 +121,7 @@ export async function nodefend(ctx) {
   let targetId = ctx.uid;
   if (isMaster(ctx)) targetId = resolveId(ctx, ctx.args[0]) || ctx.uid;
   const p = await getPlayer(ctx.env, ctx.chat, targetId);
-  if (!p || !p.alive) {
+  if (!p || !p.alive || p.departed) {
     if (!isMaster(ctx)) return say(ctx, 'این بازیکن دیگر قادر به دفاع نیست؛ برای پاک‌سازی حمله منتظر، مستر باید /nodefend بزند.');
     const cleared = await clearUnavailablePendingDefenses(ctx.env, ctx.chat, targetId);
     if (!cleared) return say(ctx, 'برای این بازیکن حمله منتظرِ قابل پاک‌سازی وجود ندارد.');
@@ -90,7 +139,7 @@ export async function attack(ctx) {
   if (!game || game.status !== 'active') return say(ctx, 'بازی فعال نیست.');
   if (game.turn_user !== uid) return say(ctx, 'نوبت تو نیست.');
   const me = await getPlayer(env, chat, uid);
-  if (!me || !me.alive) return say(ctx, 'تو در بازی نیستی یا حذف شده‌ای.');
+  if (!me || !me.alive || me.departed) return say(ctx, 'تو در بازی نیستی یا حذف شده‌ای.');
   const waiting = await first(env.DB, 'SELECT COUNT(*) AS n FROM pending WHERE chat_id=?', chat);
   if (waiting.n > 0) return say(ctx, 'هنوز دفاع حمله‌ی قبلی تمام نشده.');
   const key = (ctx.args[0] || '').toLowerCase();
@@ -104,7 +153,7 @@ export async function attack(ctx) {
     const tid = resolveId(ctx, ctx.args[1]);
     if (!tid) return say(ctx, 'روی پیام هدف ریپلای کن.');
     const t = await getPlayer(env, chat, tid);
-    if (!t || !t.alive || t.user_id === uid) return say(ctx, 'هدف نامعتبر است.');
+    if (!t || !t.alive || t.departed || t.user_id === uid) return say(ctx, 'هدف نامعتبر است.');
     if (me.team && t.team === me.team) return say(ctx, 'هم‌تیمی را نمی‌شود زد.');
     targets = [t];
   }
@@ -131,7 +180,8 @@ export async function attack(ctx) {
   // The shared Ability planner is now the source of live attack calculations.
   // Existing atomic engine operations remain responsible for all D1 mutations.
   const ability = getAbilityByKey(key);
-  const playerSnapshots = await all(env.DB, 'SELECT * FROM players WHERE chat_id=?', chat);
+  const playerSnapshots = await all(env.DB,
+    'SELECT * FROM players WHERE chat_id=? AND departed=0', chat);
   const plan = planAbility({
     ability,
     actor: { user_id: uid },
@@ -165,6 +215,9 @@ export async function attack(ctx) {
   if (!committed.applied) {
     return say(ctx, 'عملیات اجرا نشد؛ ممکن است نوبت، انرژی یا هدف‌ها تغییر کرده باشند. وضعیت را تازه کن و دوباره بررسی کن.');
   }
+  // The actor's turn is consumed immediately; remove their actionable prompt
+  // so it cannot be clicked again while defenses are pending.
+  await clearTurnPrompt(env, chat);
   await logEvent(env, { chat, user: uid, kind: 'event', text: 'attack',
     data: { tech: key, kind: tech.kind, roll, dmg, cost, np_before: me.np, targets: targets.map((t) => t.user_id) } });
   let text = `${head}\n⚔️ ${esc(tech.name)}: ${dmg} دمیج (هزینه ${cost} NP)`;
@@ -189,14 +242,15 @@ export async function defend(ctx) {
   const ability = getAbilityByKey(key);
   if (!def || !ability) return say(ctx, 'دفاع نامعتبر. لیست: /defenses');
   const me = await getPlayer(ctx.env, ctx.chat, ctx.uid);
-  if (!me || !me.alive) return say(ctx, 'بازیکن در بازی نیست.');
+  if (!me || !me.alive || me.departed) return say(ctx, 'بازیکن در بازی نیست.');
   const pending = await all(ctx.env.DB, 'SELECT id FROM pending WHERE chat_id=? AND target_id=?', ctx.chat, me.user_id);
   if (!pending.length) return say(ctx, 'حمله‌ای منتظر دفاع تو نیست.');
   const game = await getGame(ctx.env, ctx.chat);
   if (!game || game.status !== 'active') return say(ctx, 'بازی فعال نیست.');
   await clearResults(ctx.env, ctx.chat);
   const roll = d10();
-  const playerSnapshots = await all(ctx.env.DB, 'SELECT * FROM players WHERE chat_id=?', ctx.chat);
+  const playerSnapshots = await all(ctx.env.DB,
+    'SELECT * FROM players WHERE chat_id=? AND departed=0', ctx.chat);
   const plan = planAbility({
     ability,
     actor: { user_id: ctx.uid },

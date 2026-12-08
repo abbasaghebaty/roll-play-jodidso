@@ -5,44 +5,128 @@
 // اگر خطایی رخ دهد در جدول logs ثبت و به چت اطلاع داده می‌شود.
 // ============================================================
 import { handleUpdate } from './commands.js';
-import { run } from './db.js';
+import { first, run } from './db.js';
 import { logEvent } from './log.js';
-import { send, answerCallback } from './telegram.js';
+import { send, answerCallback, isTelegramDeliveryError } from './telegram.js';
+import { healthReport } from './health.js';
+
+// Health is private: it requires HEALTH_TOKEN and is never exposed anonymously.
+function authorizedHealth(req, env) {
+  if (!env.HEALTH_TOKEN) return false;
+  const header = req.headers.get('authorization') || '';
+  const bearer = header.replace(/^Bearer\s+/i, '').trim();
+  const query = new URL(req.url).searchParams.get('token') || '';
+  return bearer === env.HEALTH_TOKEN || query === env.HEALTH_TOKEN;
+}
 
 // --- جلوگیری از پردازش دوباره‌ی یک آپدیت (تلگرام گاهی دوباره می‌فرستد) ---
-async function firstTime(env, id) {
-  if (!Number.isInteger(id)) return true;
+// A reservation is explicit ("processing") so a Worker crash leaves an
+// inspectable state instead of a successful update that silently disappeared.
+async function reserveUpdate(env, id) {
+  if (!Number.isInteger(id)) return { acquired: true, tracked: false };
+
+  let r;
   try {
-    const r = await run(
+    r = await run(
       env.DB,
-      'INSERT OR IGNORE INTO processed_updates (update_id) VALUES (?)',
+      "INSERT OR IGNORE INTO processed_updates (update_id,status,reserved_at) VALUES (?, 'processing', datetime('now'))",
       id
     );
-    if (r?.meta?.changes === 0) return false;
-    // هر چند وقت یک‌بار آپدیت‌های قدیمی پاک می‌شوند
-    if (id % 20 === 0) {
-      await run(env.DB, 'DELETE FROM processed_updates WHERE update_id < ?', id - 2000);
-    }
   } catch (e) {
-    console.error('update dedupe unavailable (did you run schema.sql?):', e);
+    // Before migration 0004 the table only has update_id. Keep the original
+    // (safe) dedupe contract instead of failing open and processing twice.
+    try {
+      r = await run(env.DB, 'INSERT OR IGNORE INTO processed_updates (update_id) VALUES (?)', id);
+    } catch (legacyError) {
+      console.error(JSON.stringify({
+        event: 'update_reservation_unavailable',
+        update_id: id,
+        message: String(legacyError?.message || legacyError),
+      }));
+      return { acquired: true, tracked: false };
+    }
   }
-  return true;
+
+  if ((r?.meta?.changes || 0) === 0) {
+    let previous = null;
+    try {
+      previous = await first(env.DB,
+        'SELECT status,reserved_at FROM processed_updates WHERE update_id=?', id);
+    } catch {
+      // The duplicate decision is still authoritative.
+    }
+    console.info(JSON.stringify({
+      event: 'duplicate_update',
+      update_id: id,
+      status: previous?.status || 'unknown',
+      reserved_at: previous?.reserved_at || null,
+    }));
+    return { acquired: false, tracked: true };
+  }
+
+  // هر چند وقت یک‌بار آپدیت‌های موفق قدیمی پاک می‌شوند؛ رزروهای ناتمام
+  // برای بررسی/بازیابی دستی باقی می‌مانند. این پاک‌سازی نباید رزرو را خراب کند.
+  if (id % 20 === 0) {
+    try {
+      await run(env.DB,
+        "DELETE FROM processed_updates WHERE update_id < ? AND status='done'", id - 2000);
+    } catch {
+      try {
+        await run(env.DB, 'DELETE FROM processed_updates WHERE update_id < ?', id - 2000);
+      } catch {
+        // Best-effort housekeeping only.
+      }
+    }
+  }
+  return { acquired: true, tracked: true };
+}
+
+async function markUpdateDone(env, id) {
+  if (!Number.isInteger(id)) return;
+  try {
+    await run(env.DB,
+      "UPDATE processed_updates SET status='done' WHERE update_id=?", id);
+  } catch (error) {
+    // The handler already committed. Do not turn a bookkeeping failure into a
+    // Telegram retry that could replay non-idempotent work.
+    console.error(JSON.stringify({
+      event: 'update_mark_done_failed',
+      update_id: id,
+      message: String(error?.message || error),
+    }));
+  }
 }
 
 // Keep the reservation while a handler is running. Release it only on failure,
 // so Telegram can retry the update; successful updates remain deduplicated.
 async function releaseUpdate(env, id) {
   if (!Number.isInteger(id)) return;
-  await run(env.DB, 'DELETE FROM processed_updates WHERE update_id=?', id);
+  try {
+    await run(env.DB,
+      "DELETE FROM processed_updates WHERE update_id=? AND status<>'done'", id);
+  } catch {
+    // Legacy schema without a status column: the reservation is always
+    // releasable on failure.
+    await run(env.DB, 'DELETE FROM processed_updates WHERE update_id=?', id);
+  }
 }
 
 export async function processUpdateOnce(env, id, handler) {
-  if (!(await firstTime(env, id))) return false;
+  const reservation = await reserveUpdate(env, id);
+  if (!reservation.acquired) return false;
   try {
     await handler();
+    if (reservation.tracked) await markUpdateDone(env, id);
     return true;
   } catch (error) {
-    if (Number.isInteger(id)) {
+    // A Telegram delivery error means the state-changing handler may already
+    // have committed. Replaying it could duplicate lifecycle work, so keep the
+    // reservation and let the webhook layer stop Telegram's retry loop.
+    if (isTelegramDeliveryError(error)) {
+      if (reservation.tracked) await markUpdateDone(env, id);
+      throw error;
+    }
+    if (reservation.tracked) {
       try {
         await releaseUpdate(env, id);
       } catch (releaseError) {
@@ -55,8 +139,22 @@ export async function processUpdateOnce(env, id, handler) {
 
 export default {
   async fetch(req, env) {
-    if (req.method !== 'POST') {
+    if (req.method === 'GET') {
+      const url = new URL(req.url);
+      if (url.pathname === '/health') {
+        if (!authorizedHealth(req, env)) {
+          return new Response('forbidden', { status: 403 });
+        }
+        const report = await healthReport(env);
+        return new Response(JSON.stringify(report), {
+          status: report.ok ? 200 : 503,
+          headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+        });
+      }
       return new Response('anime-rpg-bot is running');
+    }
+    if (req.method !== 'POST') {
+      return new Response('method not allowed', { status: 405 });
     }
     if (!env.BOT_TOKEN || !env.DB) {
       console.error('Missing BOT_TOKEN or D1 binding DB');
@@ -81,7 +179,14 @@ export default {
       );
       if (!processed) return new Response('duplicate');
     } catch (e) {
-      console.error('Failed to handle Telegram update:', e);
+      const deliveryFailure = isTelegramDeliveryError(e);
+      console.error(JSON.stringify({
+        event: deliveryFailure ? 'telegram_delivery_failure' : 'update_processing_failure',
+        update_id: update.update_id ?? null,
+        method: e?.method || null,
+        status: e?.status || null,
+        message: String(e?.message || e),
+      }));
 
       const cb = update.callback_query;
       const m = update.message || cb?.message;
@@ -96,10 +201,23 @@ export default {
           kind: 'error',
           msgId: m?.message_id ?? null,
           text: String(e?.stack || e?.message || e),
-          data: { command: update.message?.text ?? null, callback: cb?.data ?? null },
+          data: {
+            update_id: update.update_id ?? null,
+            delivery_failure: deliveryFailure,
+            telegram_method: e?.method || null,
+            command: update.message?.text ?? null,
+            callback: cb?.data ?? null,
+          },
         });
       } catch (logError) {
-        console.error('Could not save error log:', logError);
+        console.error('Could not save error log:', logError?.message || logError);
+      }
+
+      // The database work may already be committed. Replaying the update would
+      // risk duplicate game creation/session changes, so acknowledge Telegram
+      // and leave an administrative trail instead of asking for a retry.
+      if (deliveryFailure) {
+        return new Response('ok');
       }
 
       // تشخیص اینکه خطا از خود دستور /bug بوده یا نه

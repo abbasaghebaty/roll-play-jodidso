@@ -4,12 +4,12 @@ import { CHARACTERS } from '../data/characters.js';
 import { TECHNIQUES } from '../data/techniques.js';
 import { DEFENSES } from '../data/defenses.js';
 import { getGame, getPlayer } from '../game/engine.js';
-import { refreshBattlePanel } from '../game/ui.js';
-import { say, note } from '../util.js';
+import { say } from '../util.js';
 import { esc, mention } from '../telegram.js';
 
+// Character data is public and non-sensitive; behave like /techs and
+// /defenses in both private chat and the group instead of staying silent.
 export async function chars(ctx) {
-  if (!ctx.private) return;
   const lines = Object.entries(CHARACTERS)
     .filter(([, c]) => !c.hidden)
     .map(([k, c]) => `<code>${k}</code> — ${esc(c.name)} (❤️${c.hp} 🔮${c.np})`);
@@ -54,9 +54,10 @@ export async function status(ctx) {
       p.team ? '👥' + esc(p.team) : ''
     ].filter(Boolean).join(' ');
 
-    const turn = game.status === 'active' && p.user_id === game.turn_user ? '🎯 ' : '';
+    const turn = game.status === 'active' && p.user_id === game.turn_user && !p.departed ? '🎯 ' : '';
+    const state = p.departed ? '⛔ ' : (p.alive ? '' : '💀 ');
 
-    return `${turn}${p.alive ? '' : '💀 '}${mention(p)} (${esc(CHARACTERS[p.char_key]?.name || p.char_key)}) ❤️${p.hp} 🔮${p.np} ${flags}`;
+    return `${turn}${state}${mention(p)} (${esc(CHARACTERS[p.char_key]?.name || p.char_key)}) ❤️${p.hp} 🔮${p.np} ${flags}`;
   });
 
   await say(ctx, `📋 وضعیت (${game.status}):\n` + (lines.join('\n') || 'بازیکنی نیست.'));
@@ -68,7 +69,7 @@ export async function help(ctx) {
     [
       '<b>بازیکن</b>',
       'انتخاب کاراکتر: از دکمه پنل گروه وارد پیوی ربات شو.',
-      '/chars /techs /defenses /status (دستورهای فهرست فقط در پیوی)',
+      '/chars /techs /defenses /status',
       '/attack کلید_تکنیک — (ریپلای روی هدف)',
       '/defend کلید_دفاع — دفاع',
       '/nodefend — بدون دفاع',
@@ -79,6 +80,7 @@ export async function help(ctx) {
       '/buff hp|np عدد — (ریپلای)',
       '/effect poison|drain|clear — (ریپلای)',
       '/nodefend — (ریپلای) رد کردن دفاع یک بازیکن',
+      '/recover — عیب‌یابی بازی؛ تغییرها با confirm',
       '',
       '<b>گزارش مشکل</b>',
       '/bug توضیح — (ریپلای روی پیامی که مشکل داشت) ثبت گزارش',

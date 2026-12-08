@@ -1,16 +1,48 @@
 import { all, first, run, batch } from '../db.js';
-import { getCharacterByKey, listCharacters } from '../data/registry/index.js';
+import { listCharacters } from '../data/registry/index.js';
+
+// A deterministic version of the resource ceilings in the current deployment.
+// It changes when Catalog HP/NP values change, without requiring a manual bump.
+function catalogVersionOf(characters) {
+  const text = characters
+    .map((character) => `${character.key}:${character.stats.hp}:${character.stats.np}`)
+    .sort()
+    .join('|');
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `v1-${(hash >>> 0).toString(16)}`;
+}
+
+const CATALOG_SYNC_VERSION = catalogVersionOf(
+  listCharacters({ includeInactive: true, includeHidden: true })
+);
+
 export async function getGame(env, chat) {
   return await first(env.DB, 'SELECT * FROM games WHERE chat_id=?', chat);
 }
 // Reconcile only resource ceilings from the current deployed Catalog.
 // Existing HP/NP are capped, never refilled; all unrelated player state is untouched.
+// The per-chat marker avoids the reconciliation batch on every group command.
 export async function syncPlayerCatalogCaps(env, chat) {
+  try {
+    const marker = await first(env.DB, 'SELECT version FROM catalog_sync WHERE chat_id=?', chat);
+    if (marker?.version === CATALOG_SYNC_VERSION) return 0;
+  } catch (error) {
+    // Before migration 0004 is applied, keep the old (still safe) behaviour.
+    console.warn('catalog_sync marker unavailable:', error?.message || error);
+  }
+
   const rows = await all(env.DB, 'SELECT DISTINCT char_key FROM players WHERE chat_id=?', chat);
   const keys = new Set(rows.map((row) => row.char_key));
   const catalog = listCharacters({ includeInactive: true, includeHidden: true })
     .filter((character) => keys.has(character.key));
-  if (!catalog.length) return 0;
+  if (!catalog.length) {
+    await markCatalogSynced(env, chat);
+    return 0;
+  }
 
   const statements = [];
   for (let offset = 0; offset < catalog.length; offset += 100) {
@@ -33,7 +65,21 @@ export async function syncPlayerCatalogCaps(env, chat) {
     });
   }
   const results = await batch(env.DB, statements);
+  await markCatalogSynced(env, chat);
   return results.reduce((sum, item) => sum + Number(item?.meta?.changes || 0), 0);
+}
+
+async function markCatalogSynced(env, chat) {
+  try {
+    await run(env.DB,
+      `INSERT INTO catalog_sync (chat_id,version,checked_at)
+       VALUES (?,?,datetime('now'))
+       ON CONFLICT(chat_id) DO UPDATE SET version=excluded.version,checked_at=excluded.checked_at`,
+      chat, CATALOG_SYNC_VERSION);
+  } catch (error) {
+    // The marker is an optimization; combat and caps remain correct without it.
+    console.warn('Could not record catalog sync marker:', error?.message || error);
+  }
 }
 
 export async function getPlayer(env, chat, uid) {
@@ -61,8 +107,11 @@ export async function adjustPlayerNp(env, chat, uid, amount) {
     WHERE chat_id=? AND user_id=?`, delta, delta, chat, uid);
   return getPlayer(env, chat, uid);
 }
+// Eligible players: alive AND still present in the group. `departed` is
+// separate from `alive` so a player leaving keeps their historical HP/NP row.
 export async function alivePlayers(env, chat) {
-  return await all(env.DB, 'SELECT * FROM players WHERE chat_id=? AND alive=1 ORDER BY seat, user_id', chat);
+  return await all(env.DB,
+    'SELECT * FROM players WHERE chat_id=? AND alive=1 AND departed=0 ORDER BY seat, user_id', chat);
 }
 // اگر فقط یک نفر یا یک تیم زنده مانده باشد، بازی تمام می‌شود و زنده‌ها برگردانده می‌شوند
 export async function checkWin(env, chat) {
@@ -90,11 +139,11 @@ export async function advanceTurn(env, chat, expectedTurnUser = null) {
     { sql: `UPDATE games
       SET turn_user=COALESCE(
         (SELECT user_id FROM players
-          WHERE chat_id=? AND alive=1
+          WHERE chat_id=? AND alive=1 AND departed=0
             AND (seat > COALESCE((SELECT seat FROM players WHERE chat_id=? AND user_id=?),-1)
               OR (seat=COALESCE((SELECT seat FROM players WHERE chat_id=? AND user_id=?),-1) AND user_id>?))
           ORDER BY seat,user_id LIMIT 1),
-        (SELECT user_id FROM players WHERE chat_id=? AND alive=1 ORDER BY seat,user_id LIMIT 1)
+        (SELECT user_id FROM players WHERE chat_id=? AND alive=1 AND departed=0 ORDER BY seat,user_id LIMIT 1)
       )
       WHERE chat_id=? AND status='active' AND turn_user=?
         AND NOT EXISTS(SELECT 1 FROM pending WHERE chat_id=?)`,
@@ -128,7 +177,7 @@ export async function clearUnavailablePendingDefenses(env, chat, targetId = null
           SELECT 1 FROM players
           WHERE players.chat_id=pending.chat_id
             AND players.user_id=pending.target_id
-            AND players.alive=1
+            AND players.alive=1 AND players.departed=0
         )`,
     ...(targetId == null ? [chat] : [chat, targetId]));
   return Number(result?.meta?.changes ?? result?.changes ?? 0);
@@ -141,6 +190,24 @@ export async function clearPendingDefenseForTarget(env, chat, targetId) {
     'DELETE FROM pending WHERE chat_id=? AND target_id=?',
     chat, targetId);
   return Number(result?.meta?.changes ?? result?.changes ?? 0);
+}
+
+// Mark a participant as having left the group. The historical player row,
+// including HP/NP, is intentionally preserved. Eligibility checks everywhere
+// use `departed=0`, so the turn engine skips this player without pretending
+// they were defeated.
+export async function markPlayerDeparted(env, chat, userId) {
+  const result = await run(env.DB,
+    'UPDATE players SET departed=1 WHERE chat_id=? AND user_id=? AND departed=0',
+    chat, userId);
+  return Number(result?.meta?.changes ?? result?.changes ?? 0) === 1;
+}
+
+export async function isPlayerEligible(env, chat, userId) {
+  const row = await first(env.DB,
+    'SELECT 1 AS ok FROM players WHERE chat_id=? AND user_id=? AND alive=1 AND departed=0',
+    chat, userId);
+  return !!row;
 }
 
 // تمام ضربه‌های منتظر یک هدف را در یک D1 batch حل می‌کند.
@@ -159,7 +226,7 @@ export async function resolvePendingDefense(env, chat, targetId, defenseValue, o
     { sql: `UPDATE players
       SET hp=MAX(0,hp-COALESCE((SELECT SUM(MAX(0,dmg-?)) FROM pending WHERE chat_id=? AND target_id=?),0)),
       alive=CASE WHEN MAX(0,hp-COALESCE((SELECT SUM(MAX(0,dmg-?)) FROM pending WHERE chat_id=? AND target_id=?),0))>0 THEN 1 ELSE 0 END
-      WHERE chat_id=? AND user_id=? AND alive=1
+      WHERE chat_id=? AND user_id=? AND alive=1 AND departed=0
       AND EXISTS(SELECT 1 FROM pending WHERE chat_id=? AND target_id=?)
       AND changes()=1`,
       args: [defenseValue,chat,targetId,defenseValue,chat,targetId,chat,targetId,chat,targetId] },
@@ -192,11 +259,11 @@ export async function commitAttack(env, {
     { sql: 'INSERT OR IGNORE INTO combat_actions (operation_id,chat_id,actor_id,action_type,turn_claim) VALUES (?,?,?,?,1)',
       args: [operationId, chat, actorId, 'attack'] },
     { sql: `UPDATE players SET np=np-?
-      WHERE chat_id=? AND user_id=? AND alive=1 AND np>=?
+      WHERE chat_id=? AND user_id=? AND alive=1 AND departed=0 AND np>=?
         AND EXISTS(SELECT 1 FROM games WHERE chat_id=? AND status='active' AND turn_user=?)
         AND NOT EXISTS(SELECT 1 FROM pending WHERE chat_id=?)
         AND (SELECT COUNT(*) FROM players t
-          WHERE t.chat_id=? AND t.user_id IN (${marks}) AND t.alive=1
+          WHERE t.chat_id=? AND t.user_id IN (${marks}) AND t.alive=1 AND t.departed=0
             AND t.user_id<>? AND (?='' OR t.team<>?))=?
         AND changes()=1`,
       args: [cost,chat,actorId,cost,chat,actorId,chat,chat,...ids,actorId,actorTeam,actorTeam,ids.length] },
@@ -249,7 +316,7 @@ export async function commitSelfDamage(env, chat, actorId, damage, operationId) 
       args: [operationId,chat,actorId,'self-damage'] },
     { sql: `UPDATE players
       SET hp=MAX(0,hp-?), alive=CASE WHEN hp-?>0 THEN 1 ELSE 0 END
-      WHERE chat_id=? AND user_id=? AND alive=1
+      WHERE chat_id=? AND user_id=? AND alive=1 AND departed=0
         AND EXISTS(SELECT 1 FROM games WHERE chat_id=? AND status='active' AND turn_user=?)
         AND changes()=1`,
       args: [damage,damage,chat,actorId,chat,actorId] },

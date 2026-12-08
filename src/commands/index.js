@@ -1,14 +1,15 @@
 // Command router: route private selection updates separately from group commands and combat callbacks.
 import { deleteMessage } from '../telegram.js';
 import { logEvent } from '../log.js';
-import { own, isMaster } from '../util.js';
+import { own, isMaster, say } from '../util.js';
+import { consumeRateLimit } from '../rate-limit.js';
 import * as R from '../report.js';
 import { handleBattleCallback } from '../game/ui.js';
 import { syncPlayerCatalogCaps } from '../game/engine.js';
 import { handleSelectionCallback, handleSelectionText, startCharacterSelection } from '../game/selection/index.js';
-import { newgame, endgame, team, begin, buff, effect } from './admin.js';
+import { newgame, endgame, team, begin, buff, effect, recover } from './admin.js';
 import { chars, techs, defenses, status, help } from './players.js';
-import { attack, defend, nodefend, handleUnavailableDefenseTarget } from './combat.js';
+import { attack, defend, nodefend, handleMemberDeparture } from './combat.js';
 
 const ANON_ADMIN_ID = 1087968824; // Telegram's fixed id for anonymous group admins
 
@@ -17,6 +18,20 @@ const CATALOG_SYNC_COMMANDS = new Set([
   'newgame', 'begin', 'endgame', 'team', 'attack', 'defend', 'nodefend',
   'buff', 'effect', 'status',
 ]);
+
+// Different operation classes get different budgets so ordinary rapid play is
+// never mistaken for abuse. D1 makes these limits shared by all isolates.
+const COMMAND_RATE_LIMITS = Object.freeze({
+  newgame: 'newgame',
+  begin: 'admin', endgame: 'admin', team: 'admin', buff: 'admin',
+  effect: 'admin', recover: 'admin',
+  attack: 'combat', defend: 'combat', nodefend: 'combat',
+  bug: 'report', report: 'report', 'باگ': 'report', 'مشکل': 'report',
+});
+
+function commandRateCategory(cmd) {
+  return COMMAND_RATE_LIMITS[cmd] || 'command';
+}
 
 export async function handleUpdate(update, env) {
   if (update.callback_query) {
@@ -41,14 +56,17 @@ export async function handleUpdate(update, env) {
   }
 
 
-  // A group member leaving cannot answer any outstanding defense prompt.
+  // A group member leaving cannot answer any outstanding defense prompt or
+  // take future turns. This is a service message, not a transient API error.
   if (m?.left_chat_member?.id && m.chat?.type !== 'private') {
-    await handleUnavailableDefenseTarget({
+    await handleMemberDeparture({
       env,
       chat: m.chat.id,
       uid: m.left_chat_member.id,
       uname: [m.left_chat_member.first_name, m.left_chat_member.last_name].filter(Boolean).join(' ') || 'بازیکن',
       msgId: m.message_id,
+      private: false,
+      interactive: false,
       refreshAfter: false,
     }, m.left_chat_member.id);
     return;
@@ -91,7 +109,24 @@ export async function handleUpdate(update, env) {
   }
 
   const handler = own(HANDLERS, cmd);
-  if (!handler) return;
+  if (!handler) {
+    await consumeRateLimit(env, 'malformed', `${ctx.chat}:${ctx.uid}`);
+    return;
+  }
+
+  const category = commandRateCategory(cmd);
+  const limit = await consumeRateLimit(env, category, `${ctx.chat}:${ctx.uid}`);
+  if (!limit.allowed) {
+    await logEvent(env, {
+      chat: ctx.chat,
+      user: ctx.uid,
+      kind: 'event',
+      text: 'rate-limited',
+      data: { category, retry_after: limit.retryAfter, command: cmd },
+    });
+    return say(ctx, `⏳ کمی آرام‌تر! این دستور را چند ثانیه دیگر دوباره بزن (${Math.max(1, limit.retryAfter)} ثانیه).`);
+  }
+
   if (!priv && CATALOG_SYNC_COMMANDS.has(cmd)) {
     await syncPlayerCatalogCaps(env, m.chat.id);
   }
@@ -101,7 +136,7 @@ export async function handleUpdate(update, env) {
 // Explicit registry: commands stay separate from their implementation modules.
 const HANDLERS = {
   start: help, help, newgame, chars, team, begin, endgame, techs, defenses,
-  attack, defend, nodefend, status, buff, effect,
+  attack, defend, nodefend, status, buff, effect, recover,
   bug: R.bug, report: R.bug, باگ: R.bug, مشکل: R.bug,
   bugs: R.bugs, bugshow: R.bugshow, bugdone: R.bugdone, bugopen: R.bugopen,
   bugexport: R.bugexport, logs: R.logs, id: R.id,
