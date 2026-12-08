@@ -21,6 +21,7 @@
 │   ├── ABILITY-PLANNING.md           # قرارداد Pipeline محاسبه Effect و Cost
 │   ├── character-selection.md
 │   └── jujutsu/
+│       ├── characters.md             # مشخصات هفت شخصیت و وضعیت اجرای قابلیت‌ها
 │       ├── README.md
 │       ├── DECISIONS.md
 │       ├── IMPLEMENTATION-STATUS.md
@@ -63,6 +64,10 @@
     │   ├── techniques.js             # runtime compatibility adapter
     │   ├── defenses.js               # runtime compatibility adapter
     │   ├── catalog/                  # canonical franchise-based data
+    │   │   ├── abilities/            # canonical metadata for non-legacy abilities
+    │   │   ├── characters/           # canonical character records
+    │   │   ├── techniques/           # canonical attack records
+    │   │   └── defenses/             # canonical defense records
     │   ├── registry/                 # stable IDs, codes and search
     │   └── validation/               # Catalog integrity checks
     └── game/
@@ -124,20 +129,21 @@ Catalogهای زیر منبع canonical داده‌های ثابت‌اند؛ ف
 
 | فایل | مسئولیت |
 |---|---|
-| `src/data/catalog/characters/` | منبع canonical شخصیت‌ها بر اساس فرنچایز؛ شناسه و کد پایدار، نام‌ها، سقف منابع و تکنیک‌های مجاز |
+| `src/data/catalog/characters/` | منبع canonical شخصیت‌ها بر اساس فرنچایز؛ شناسه و کد پایدار، نام‌ها، سقف منابع و ارجاع تکنیک/قابلیت |
+| `src/data/catalog/abilities/` | مشخصات canonical قابلیت‌های غیراستاندارد؛ مالکیت، هدف، هزینه، اثر و وضعیت اجرای صریح |
 | `src/data/registry/` | دسترسی مرکزی به شخصیت/تکنیک و Ability با ID و Code و جست‌وجوی دقیق/تقریبی صفحه‌بندی‌شده |
 | `src/data/validation/` | اعتبارسنجی شناسه‌ها، کدها، مقادیر، ارجاع تکنیک‌ها و قرارداد Ability؛ داده انگلیسی ناقص به‌صورت warning گزارش می‌شود |
 | `src/data/abilities/contract.js` | قرارداد داده‌ای مشترک Ability و اعتبارسنجی نتیجه declarative Handler |
 | `src/data/validation/abilities.js` | اعتبارسنجی ساختار Ability و ارجاع مالکیت به شناسه شخصیت‌های واقعی |
 | `src/data/adapters/abilities.js` | تبدیل read-only تکنیک‌ها و دفاع‌های قدیمی به Ability بدون تغییر Catalog اصلی |
-| `src/data/registry/abilities.js` | Registry یکپارچه‌ی خواندنی Abilityها؛ مالکیت تکنیک از `character.techniqueIds` مشتق می‌شود |
+| `src/data/registry/abilities.js` | Registry یکپارچه‌ی خواندنی Abilityها؛ مالکیت حمله از `character.techniqueIds` و مالکیت قابلیت‌های مستقل از `character.abilityIds` خوانده می‌شود |
 | `src/data/characters.js` | لایه سازگاری runtime برای مصرف‌کننده‌های قدیمی Combat؛ منبع canonical در `data/catalog/` است |
 | `src/data/catalog/techniques/` | داده canonical تکنیک‌ها؛ مقادیر Rank/Base/نوع/هزینه رایگان مطابق داده قبلی |
 | `src/data/techniques.js` | لایه سازگاری runtime برای مصرف‌کننده‌های قدیمی Combat |
 | `src/data/catalog/defenses/` | داده canonical دفاع‌ها؛ فرمول‌ها همچنان در `game/rules/` هستند |
 | `src/data/defenses.js` | لایه سازگاری runtime برای مصرف‌کننده‌های قدیمی Combat |
 
-**برای اضافه یا اصلاح کردن شخصیت، تکنیک یا دفاع، ابتدا فایل داده‌ی مربوط به آن را تغییر بده.** اتصال تکنیک‌های هر شخصیت از طریق کلیدهای موجود در `characters.js` انجام می‌شود؛ کلید تکنیک باید در `techniques.js` نیز تعریف شده باشد.
+**برای اضافه یا اصلاح کردن شخصیت، تکنیک، دفاع یا قابلیت مستقل، ابتدا Catalog canonical مربوط به آن را تغییر بده.** اتصال تکنیک‌های هر شخصیت از طریق کلیدهای موجود در `characters.js` انجام می‌شود؛ کلید تکنیک باید در `techniques.js` نیز تعریف شده باشد.
 
 ### موتور و رابط بازی
 

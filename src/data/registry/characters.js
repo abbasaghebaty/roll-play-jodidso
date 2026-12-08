@@ -1,7 +1,10 @@
 import { CHARACTER_CATALOG } from '../catalog/characters/index.js';
 
 const byId = new Map(CHARACTER_CATALOG.map((item) => [item.id, item]));
-const byCode = new Map(CHARACTER_CATALOG.map((item) => [item.code.toUpperCase(), item]));
+const byCode = new Map(CHARACTER_CATALOG.flatMap((item) => [
+  [item.code.toUpperCase(), item],
+  ...(item.legacyCodes || []).map((code) => [String(code).toUpperCase(), item]),
+]));
 const byKey = new Map(CHARACTER_CATALOG.map((item) => [item.key, item]));
 
 export function listCharacters({ includeInactive = false, includeHidden = false } = {}) {
