@@ -30,6 +30,9 @@ CREATE INDEX IF NOT EXISTS idx_selection_requests_owner
 ON character_selection_requests(private_chat_id, user_id, status, created_at);
 CREATE INDEX IF NOT EXISTS idx_selection_requests_session
 ON character_selection_requests(chat_id, session_id, status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_selection_requests_one_pending
+ON character_selection_requests(chat_id, user_id, session_id)
+WHERE status='pending';
 
 CREATE TABLE IF NOT EXISTS players (
   chat_id INTEGER NOT NULL,
@@ -47,8 +50,11 @@ CREATE TABLE IF NOT EXISTS players (
   drained INTEGER NOT NULL DEFAULT 0,
   last_tech TEXT NOT NULL DEFAULT '',
   spam INTEGER NOT NULL DEFAULT 0,
+  departed INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (chat_id, user_id)
 );
+CREATE INDEX IF NOT EXISTS idx_players_eligible
+ON players (chat_id, departed, alive);
 
 CREATE TABLE IF NOT EXISTS pending (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -95,8 +101,12 @@ CREATE INDEX IF NOT EXISTS idx_reports_status ON reports (status, id);
 
 -- جلوگیری از اجرای دوباره‌ی یک آپدیت تلگرام (ریتری)
 CREATE TABLE IF NOT EXISTS processed_updates (
-  update_id INTEGER PRIMARY KEY
+  update_id INTEGER PRIMARY KEY,
+  status TEXT NOT NULL DEFAULT 'done',   -- processing | done
+  reserved_at TEXT
 );
+CREATE INDEX IF NOT EXISTS idx_processed_updates_status
+ON processed_updates (status, reserved_at);
 
 
 -- پیام‌های موقت ربات (نتیجه‌ها و دکمه‌های دفاع) برای پاک‌سازی دقیق.
@@ -135,3 +145,19 @@ CREATE TABLE IF NOT EXISTS combat_actions (
 CREATE INDEX IF NOT EXISTS idx_combat_actions_chat_created ON combat_actions (chat_id, created_at);
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_combat_actions_active_turn ON combat_actions (chat_id) WHERE turn_claim=1;
+
+-- همگام‌سازی سقف Catalog پس از هر Deploy فقط یک‌بار برای هر چت اجرا می‌شود.
+CREATE TABLE IF NOT EXISTS catalog_sync (
+  chat_id INTEGER PRIMARY KEY,
+  version TEXT NOT NULL,
+  checked_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- شمارنده‌های پنجره‌ی ثابت برای محدودیت نرخ کاربر؛ D1 مرجع مشترک همه‌ی Workerهاست.
+CREATE TABLE IF NOT EXISTS rate_limits (
+  bucket_key TEXT PRIMARY KEY,
+  window_start INTEGER NOT NULL,
+  count INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_rate_limits_window
+ON rate_limits (window_start);
