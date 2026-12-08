@@ -19,13 +19,22 @@ function authorizedHealth(req, env) {
   return bearer === env.HEALTH_TOKEN || query === env.HEALTH_TOKEN;
 }
 
+// The legacy table has only update_id, so a "done" status cannot be recorded.
+// Detect that specific failure so callers can avoid UPDATEs on a missing column.
+function isMissingColumn(error, column) {
+  const message = String(error?.message || error || '').toLowerCase();
+  return message.includes(column) &&
+    (message.includes('no column named') || message.includes('no such column'));
+}
+
 // --- جلوگیری از پردازش دوباره‌ی یک آپدیت (تلگرام گاهی دوباره می‌فرستد) ---
 // A reservation is explicit ("processing") so a Worker crash leaves an
 // inspectable state instead of a successful update that silently disappeared.
 async function reserveUpdate(env, id) {
-  if (!Number.isInteger(id)) return { acquired: true, tracked: false };
+  if (!Number.isInteger(id)) return { acquired: true, tracked: false, statusTracked: false };
 
   let r;
+  let statusTracked = true;
   try {
     r = await run(
       env.DB,
@@ -33,8 +42,12 @@ async function reserveUpdate(env, id) {
       id
     );
   } catch (e) {
-    // Before migration 0004 the table only has update_id. Keep the original
-    // (safe) dedupe contract instead of failing open and processing twice.
+    // A missing status column means the table predates migration 0004: dedupe
+    // still works through update_id, but there is no status to update later.
+    // A missing reserved_at (partially migrated table) keeps status tracking.
+    statusTracked = !isMissingColumn(e, 'status');
+    // Keep the original (safe) dedupe contract instead of failing open and
+    // processing twice.
     try {
       r = await run(env.DB, 'INSERT OR IGNORE INTO processed_updates (update_id) VALUES (?)', id);
     } catch (legacyError) {
@@ -43,7 +56,7 @@ async function reserveUpdate(env, id) {
         update_id: id,
         message: String(legacyError?.message || legacyError),
       }));
-      return { acquired: true, tracked: false };
+      return { acquired: true, tracked: false, statusTracked: false };
     }
   }
 
@@ -61,7 +74,7 @@ async function reserveUpdate(env, id) {
       status: previous?.status || 'unknown',
       reserved_at: previous?.reserved_at || null,
     }));
-    return { acquired: false, tracked: true };
+    return { acquired: false, tracked: true, statusTracked };
   }
 
   // هر چند وقت یک‌بار آپدیت‌های موفق قدیمی پاک می‌شوند؛ رزروهای ناتمام
@@ -78,7 +91,7 @@ async function reserveUpdate(env, id) {
       }
     }
   }
-  return { acquired: true, tracked: true };
+  return { acquired: true, tracked: true, statusTracked };
 }
 
 async function markUpdateDone(env, id) {
@@ -116,14 +129,14 @@ export async function processUpdateOnce(env, id, handler) {
   if (!reservation.acquired) return false;
   try {
     await handler();
-    if (reservation.tracked) await markUpdateDone(env, id);
+    if (reservation.tracked && reservation.statusTracked) await markUpdateDone(env, id);
     return true;
   } catch (error) {
     // A Telegram delivery error means the state-changing handler may already
     // have committed. Replaying it could duplicate lifecycle work, so keep the
     // reservation and let the webhook layer stop Telegram's retry loop.
     if (isTelegramDeliveryError(error)) {
-      if (reservation.tracked) await markUpdateDone(env, id);
+      if (reservation.tracked && reservation.statusTracked) await markUpdateDone(env, id);
       throw error;
     }
     if (reservation.tracked) {
