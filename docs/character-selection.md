@@ -69,7 +69,7 @@
 ## آزمون
 
 ```sh
-node --experimental-default-type=module --test tests/*.test.mjs
+npm test
 ```
 
 آزمون‌های private-selection.test.mjs رفتار Session، لینک، مالکیت درخواست، انقضا، تغییر کاراکتر، حفظ منابع، انتخاب تکراری، Migration و همگام‌سازی سقف Catalog را پوشش می‌دهند. آزمون‌های catalog-search.test.mjs اولویت تطبیق، نرمال‌سازی، فاصله ویرایشی و صفحه‌بندی را بررسی می‌کنند.

@@ -65,8 +65,7 @@
 
 ## وضعیت اعتبارسنجی
 
-- مجموعه تست پروژه از سه فایل `tests/rules.test.mjs`، `tests/atomic-combat.test.mjs` و `tests/import-paths.test.mjs` تشکیل شده و اکنون ۲۸ مورد `test()` تعریف دارد؛ این عدد شمارش موارد تست در سورس است، نه ادعای اجرای موفق.
-- فرمان کامل CI برابر `node --experimental-default-type=module --test tests/*.test.mjs` است. در این نوبت اجرای محلی ممکن نشد و وضعیت GitHub Actions برای آخرین commit نیز قابل تأیید نبود؛ بنابراین نتیجه موفق برای اجرای کامل اعلام نمی‌شود.
+- مجموعه تست پروژه شامل فایل‌های `tests/*.test.mjs` است و با `npm test` اجرا می‌شود؛ فرمان CI نیز همین `npm test` است که `node --test tests/*.test.mjs` را روی Node.js 22 اجرا می‌کند. اجرای محلی کامل این مجموعه در این نوبت موفق بود.
 - GitHub Actions برای Run `44360155674` موفق است: Syntax تمام فایل‌های JS و ۲۳ تست (۰ شکست).
 - تست SQLite برای SQL و تراکنش batch در `tests/atomic-combat.test.mjs` اجرا شده؛ این تست جایگزین اجرای Production روی Cloudflare D1 نیست.
 - این شاخه هنوز Pull Request ندارد و برای ادغام آماده اعلام نمی‌شود.
