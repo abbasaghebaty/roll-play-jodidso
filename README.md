@@ -186,6 +186,8 @@ Catalogهای زیر منبع canonical داده‌های ثابت‌اند؛ ف
 
 ## تنظیمات و راه‌اندازی
 
+برای اجرای نسخه محلی بدون تونل عمومی و با Telegram Long Polling، راهنمای [`docs/LOCAL-RUNNER.md`](docs/LOCAL-RUNNER.md) را ببینید. این روش از D1 محلی Wrangler استفاده می‌کند و دیتابیس زنده را تغییر نمی‌دهد.
+
 - نام Worker: `anime-rpg-bot`
 - فایل ورودی: `src/index.js`
 - دیتابیس D1 متصل‌شده: `anime-rpg`
