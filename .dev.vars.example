@@ -1,0 +1,3 @@
+# Keep the real values in .dev.vars (never commit that file).
+BOT_TOKEN="PUT_YOUR_TELEGRAM_BOT_TOKEN_HERE"
+WEBHOOK_SECRET=""
