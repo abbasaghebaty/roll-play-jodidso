@@ -72,6 +72,7 @@ export async function pollOnce({
   const updates = await callTelegram(token, 'getUpdates', {
     ...(Number.isInteger(offset) ? { offset } : {}),
     timeout: POLL_TIMEOUT_SECONDS,
+    limit: 1,
   }, fetchImpl);
 
   if (!Array.isArray(updates)) throw new Error('Telegram returned an invalid getUpdates result.');
