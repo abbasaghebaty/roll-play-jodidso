@@ -6,9 +6,14 @@
     "test": "node --test tests/*.test.mjs",
     "check": "node --check src/index.js && node --test tests/import-paths.test.mjs",
     "db:migrate:local": "wrangler d1 migrations apply anime-rpg --local",
-    "db:migrate:remote": "wrangler d1 migrations apply anime-rpg --remote"
+    "db:migrate:remote": "wrangler d1 migrations apply anime-rpg --remote",
+    "dev:local": "wrangler dev --ip 127.0.0.1 --port 8787",
+    "poll:local": "node --env-file=.dev.vars scripts/local-polling.js"
   },
   "devDependencies": {
     "wrangler": "4.153.0"
+  },
+  "engines": {
+    "node": ">=22.0.0"
   }
 }
