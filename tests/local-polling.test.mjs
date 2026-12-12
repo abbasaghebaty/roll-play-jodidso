@@ -15,27 +15,36 @@ test('pollOnce forwards updates sequentially and advances offset after acknowled
   const fetchImpl = async (url, options) => {
     calls.push({ url: String(url), options });
     if (String(url).includes('/getUpdates')) {
+      const updateId = calls.filter((call) => call.url.includes('/getUpdates')).length === 1 ? 40 : 41;
       return jsonResponse(200, {
         ok: true,
-        result: [{ update_id: 40, message: { text: '/start' } }, { update_id: 41, message: { text: '/help' } }],
+        result: [{ update_id: updateId, message: { text: updateId === 40 ? '/start' : '/help' } }],
       });
     }
     return jsonResponse(200, { ok: true });
   };
 
-  const offset = await pollOnce({
+  let offset = 40;
+  offset = await pollOnce({
     token: 'test-token',
-    offset: 40,
+    offset,
+    workerUrl: 'http://127.0.0.1:8787/',
+    secretToken: 'local-secret',
+    fetchImpl,
+  });
+  offset = await pollOnce({
+    token: 'test-token',
+    offset,
     workerUrl: 'http://127.0.0.1:8787/',
     secretToken: 'local-secret',
     fetchImpl,
   });
 
   assert.equal(offset, 42);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
   assert.match(calls[0].url, /getUpdates$/);
   assert.equal(JSON.parse(calls[1].options.body).update_id, 40);
-  assert.equal(JSON.parse(calls[2].options.body).update_id, 41);
+  assert.equal(JSON.parse(calls[3].options.body).update_id, 41);
   assert.equal(calls[1].options.headers['X-Telegram-Bot-Api-Secret-Token'], 'local-secret');
 });
 
