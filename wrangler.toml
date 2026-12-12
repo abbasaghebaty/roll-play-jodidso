@@ -13,7 +13,7 @@ migrations_dir = "migrations"
 
 [vars]
 # Public Telegram username used to build private character-selection deep links.
-BOT_USERNAME = "abbas_developerbot"
+BOT_USERNAME = "Hadesverse_bot"
 # آیدی عددی مسترهای گروه (چند نفر را با ویرگول جدا کن)
 MASTER_IDS = "7548075013"
 # آیدی عددی سازنده/تستر که باید گزارش‌ها و لاگ‌ها را ببیند (با /id در ربات پیدا می‌شود).
